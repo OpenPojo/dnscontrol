@@ -14,6 +14,8 @@ so every `InetAddress` lookup in the JVM goes through its routing table. No JVM 
 > dependency. See [Class path order](#class-path-order) for how to set the order and check it.
 
 #### Quick start
+Requires Java 21 or later.
+
 1. Add the dependency (it brings dnsjava 3.7 with it):
    ```xml
    <dependency>
@@ -171,12 +173,6 @@ It should print `com.openpojo.dns.service.java.spi.DnsControlResolverProvider`.
 
 **If you cannot change the order**, run with `-Dorg.dnsjava.spi.enable=true` and call `DnsControl.install()` early
 at startup: dnsjava's provider then answers through the resolver DNSControl installed.
-
-#### Java 7 and 8
-DNSControl 1.x needs Java 21. The Java 7/8 line (0.0.x, `-Dsun.net.spi.nameservice.provider.1=dns,dnscontrol`) is
-frozen on the [`java8-maintenance`](https://github.com/OpenPojo/dnscontrol/tree/java8-maintenance) branch, tag
-[`v0.0.8-java8-final`](https://github.com/OpenPojo/dnscontrol/tree/v0.0.8-java8-final). No further releases are
-planned for it.
 
 #### Building
 ```sh
