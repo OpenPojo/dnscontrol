@@ -1,0 +1,55 @@
+# Changelog
+
+## 1.0.0
+
+DNSControl is now a resolver plugin for Java 21+ built on dnsjava 3.7. The config file format is unchanged; how
+DNSControl is activated, and what it runs on, are not.
+
+### Breaking changes
+- **Java 21 or later is required** (0.0.x ran on Java 7 and 8). Java 7/8 users stay on 0.0.8: branch
+  `java8-maintenance`, tag `v0.0.8-java8-final`. That line is frozen.
+- **New activation model.** DNSControl registers a JEP 418 `java.net.spi.InetAddressResolverProvider` and takes over
+  JVM lookups as soon as its jar is on the class path. Drop
+  `-Dsun.net.spi.nameservice.provider.1=dns,dnscontrol`: the `sun.net.spi.nameservice` hook it relied on is gone from
+  the JDK, and so is DNSControl's `NameServiceDescriptor` and its reflection-based fallback for Java 9/10.
+- **Removed API.** `DnsControl.SERVICE_TYPE` and `DnsControl.SERVICE_PROVIDER`; the packages
+  `com.openpojo.dns.service.java.v7`, `com.openpojo.dns.service.java.v9`, `com.openpojo.dns.service.java.reflection`
+  and `com.openpojo.dns.service.lookup` (with its subpackages); the initializers `DefaultResolver` and
+  `DefaultIPv6Preference`, and `Initializer.JAVA_NET_PREFER_IPV6_ADDRESSES`.
+- **Properties.** `java.net.preferIPv6Addresses` is no longer read by DNSControl; the JDK applies it through the lookup
+  policy it hands every resolver. `sun.net.spi.nameservice.domain` still works but is deprecated in favour of
+  `dnscontrol.search.domain` and logs a warning.
+- **dnsjava 2.1.8 → 3.7.0.** Code that also uses dnsjava's API directly may need changes for dnsjava 3.
+
+### Added
+- No JVM flags needed: a jar on the class path plus a `dnscontrol.conf` is enough.
+- `DnsControl.install()` and `DnsControl.uninstall()` for applications that use dnsjava's `Lookup` directly or want
+  to choose when DNSControl starts.
+- `dnscontrol.enabled=false` turns DNSControl off, e.g. when the jar arrives through a transitive dependency.
+- `dnscontrol.autoinstall=false` keeps the JVM on its built-in resolver; only `install()` activates routing, for
+  dnsjava `Lookup` users.
+- `dnscontrol.search.domain` sets the search domain.
+- DNS servers in the config file may carry a port: `host:port`, `[ipv6]`, `[ipv6]:port`, or a bare IPv6 address.
+- The hosts file named by `jdk.net.hosts.file` is now served through dnsjava, still ahead of the routing table, and
+  edits to it are picked up within `dnsjava.hostsfile.change_check_interval_ms` (DNSControl defaults it to 1000 ms). Reloads are safe under
+  concurrent lookups.
+- Answers are cached by dnsjava according to their DNS TTLs. DNSControl logs a warning when the JDK's own host name
+  cache is left at its 30 s default, which sits above any resolver and ignores TTLs.
+- `localhost` and the machine's own host name are answered by the JDK's built-in resolver.
+- The JDK's IPv4/IPv6 lookup policy is honoured.
+
+### Changed
+- Queries go out through dnsjava 3.7's resolver: EDNS0 with a 1280-byte payload by default, and a retry over TCP when
+  a UDP answer comes back truncated.
+- Releases are built by GitHub Actions from a `v*` tag, signed, and published through the Central Publisher Portal.
+  CI runs on Corretto 21, 25 and 27 (Linux) and 21 (macOS, Windows).
+
+### Closed issues
+- [#2](https://github.com/OpenPojo/dnscontrol/issues/2) Java 9+ support: replaced by the JEP 418 provider.
+- [#6](https://github.com/OpenPojo/dnscontrol/issues/6) Register DNSControl in dev and test environments without JVM
+  flags: put the jar on the test class path, or call `DnsControl.install()`.
+- [#11](https://github.com/OpenPojo/dnscontrol/issues/11) `NullPointerException` when DNSControl starts before
+  `InetAddress` is initialised: the JDK now loads the provider itself, and a cold-JVM test covers the first lookup.
+
+## 0.0.8 and earlier
+Java 7/8 releases, activated through `sun.net.spi.nameservice.provider.1`. See the `java8-maintenance` branch.
