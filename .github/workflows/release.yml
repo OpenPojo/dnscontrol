@@ -2,6 +2,8 @@ name: Release
 
 # A tag v<version> builds, signs and publishes <version> to Maven Central through the Central Publisher Portal.
 # The version comes from the tag; the pom on master stays at the next -SNAPSHOT.
+# After the upload, a tag push also creates the GitHub release for the tag, with notes generated from the merged pull
+# requests and the jars attached.
 # Run it by hand (workflow_dispatch) with "publish" unchecked for a dry run: the signed bundle is kept as a workflow
 # artifact and nothing is uploaded.
 #
@@ -33,6 +35,8 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # gh release create
     steps:
       - uses: actions/checkout@v7
 
@@ -85,3 +89,13 @@ jobs:
           name: central-bundle-${{ steps.version.outputs.version }}
           path: target/central-publishing/central-bundle.zip
           if-no-files-found: error
+
+      - name: Create the GitHub release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --latest
+          --title "dnscontrol $VERSION"
+          target/dnscontrol-"$VERSION".jar target/dnscontrol-"$VERSION"-sources.jar target/dnscontrol-"$VERSION"-javadoc.jar
