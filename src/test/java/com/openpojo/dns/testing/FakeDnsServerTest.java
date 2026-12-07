@@ -18,7 +18,9 @@
 
 package com.openpojo.dns.testing;
 
+import java.io.IOException;
 import java.net.InetAddress;
+import java.time.Duration;
 
 import org.junit.jupiter.api.Test;
 import org.xbill.DNS.AAAARecord;
@@ -39,6 +41,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.arrayContaining;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FakeDnsServerTest {
 
@@ -135,6 +138,19 @@ class FakeDnsServerTest {
 
       assertThat(serverA.queries(), contains(Record.newRecord(forA, Type.A, DClass.IN)));
       assertThat(serverB.queries(), contains(Record.newRecord(forB, Type.A, DClass.IN)));
+    }
+  }
+
+  @Test
+  void aSilentServerRecordsTheQuestionButNeverAnswers() throws Exception {
+    Name name = Name.fromString("host.silent.test.");
+    try (FakeDnsServer server = FakeDnsServer.startSilent()) {
+      server.addRecord(new ARecord(name, DClass.IN, 300, InetAddress.getByName("10.0.0.9")));
+      SimpleResolver resolver = new SimpleResolver(server.address());
+      resolver.setTimeout(Duration.ofMillis(200));
+
+      assertThrows(IOException.class, () -> resolver.send(Message.newQuery(Record.newRecord(name, Type.A, DClass.IN))));
+      assertThat(server.queries(), contains(Record.newRecord(name, Type.A, DClass.IN)));
     }
   }
 
