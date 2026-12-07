@@ -48,7 +48,6 @@
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
     <dnsjava.version>3.7.0</dnsjava.version>
-    <slf4j.version>2.0.17</slf4j.version>
     <junit.version>5.13.4</junit.version>
     <hamcrest.version>3.0</hamcrest.version>
     <openpojo.version>0.9.1</openpojo.version>
@@ -84,13 +83,6 @@
       <groupId>dnsjava</groupId>
       <artifactId>dnsjava</artifactId>
       <version>${dnsjava.version}</version>
-    </dependency>
-    <dependency>
-      <!-- dnsjava logs through slf4j; route it to java.util.logging like the rest of this project. -->
-      <groupId>org.slf4j</groupId>
-      <artifactId>slf4j-jdk14</artifactId>
-      <version>${slf4j.version}</version>
-      <scope>runtime</scope>
     </dependency>
 
     <dependency>
