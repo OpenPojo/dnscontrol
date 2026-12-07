@@ -6,6 +6,13 @@ DNSControl is a Java 21+ resolver plugin built on [dnsjava](https://github.com/d
 JDK through the standard `java.net.spi.InetAddressResolverProvider` service ([JEP 418](https://openjdk.org/jeps/418)),
 so every `InetAddress` lookup in the JVM goes through its routing table. No JVM flags and no code changes are needed.
 
+> [!IMPORTANT]
+> **dnscontrol must come before dnsjava on the class path.** The JDK uses the first resolver provider it finds, and
+> dnsjava ships one too. If dnsjava's comes first, DNSControl silently does nothing: lookups go to the system DNS
+> and nothing reports an error. Maven gets the order right unless your project also declares dnsjava itself, above
+> dnscontrol. See [Class path order](#class-path-order) for how to set it and check it. This goes away once dnsjava
+> offers a hook for it ([#26](https://github.com/OpenPojo/dnscontrol/issues/26)).
+
 #### Quick start
 1. Add the dependency (it brings dnsjava 3.7 with it):
    ```xml
@@ -15,8 +22,8 @@ so every `InetAddress` lookup in the JVM goes through its routing table. No JVM 
      <version>1.0.0</version>
    </dependency>
    ```
-   Gradle: `implementation 'com.openpojo:dnscontrol:1.0.0'`. Without a build tool, put `dnscontrol-1.0.0.jar` and
-   `dnsjava-3.7.0.jar` on the class path.
+   Gradle: `implementation 'com.openpojo:dnscontrol:1.0.0'`. Without a build tool, put `dnscontrol-1.0.0.jar`,
+   `dnsjava-3.7.0.jar` and `slf4j-api-1.7.36.jar` (which dnsjava logs through) on the class path, in that order.
 2. Drop a `dnscontrol.conf` into a directory on the class path (or the working directory), or point
    `-Ddnscontrol.conf.file` at one.
 3. Start the application as usual. DNSControl installs itself on the first host name lookup.
@@ -110,9 +117,48 @@ DnsControl.install().setRoutingTable(table);
 #### Class path order
 The JDK uses the first `InetAddressResolverProvider` it finds on the class path. dnsjava ships one too, which is off
 unless `org.dnsjava.spi.enable=true`. If the dnsjava jar comes before dnscontrol, the JDK picks dnsjava's provider,
-keeps its built-in resolver, and DNSControl never runs. Maven puts a direct dependency ahead of its transitive ones,
-so there this only bites when the application also declares dnsjava itself, ahead of dnscontrol. Either list
-dnscontrol first, or run with `-Dorg.dnsjava.spi.enable=true` and call `DnsControl.install()` early at startup.
+keeps its built-in resolver, and DNSControl never runs. Nothing fails: lookups simply go to the system DNS.
+
+**Maven** puts a direct dependency ahead of its transitive ones, so this only bites when your project also declares
+dnsjava itself. Declare dnscontrol first:
+```xml
+<dependencies>
+  <dependency>
+    <groupId>com.openpojo</groupId>
+    <artifactId>dnscontrol</artifactId>
+    <version>1.0.0</version>
+  </dependency>
+  <dependency>
+    <groupId>dnsjava</groupId>
+    <artifactId>dnsjava</artifactId>
+    <version>3.7.0</version>
+  </dependency>
+</dependencies>
+```
+`mvn dependency:build-classpath` prints the resulting order: the dnscontrol jar must come before the dnsjava jar.
+
+**Plain `java -cp`:** list dnscontrol first.
+```sh
+java -cp dnscontrol-1.0.0.jar:dnsjava-3.7.0.jar:slf4j-api-1.7.36.jar:app.jar com.example.Main
+```
+
+**Shaded (uber) jars** merge the `META-INF/services` files of every jar into one. Use the Maven Shade plugin's
+`ServicesResourceTransformer` so both entries are kept (without it, only one of the two files survives), then check
+that DNSControl's entry is the first line:
+```sh
+unzip -p app.jar META-INF/services/java.net.spi.InetAddressResolverProvider
+```
+
+**Check at runtime** which provider the JDK will use, from inside the application:
+```java
+ServiceLoader.load(java.net.spi.InetAddressResolverProvider.class).findFirst()
+    .ifPresent(provider -> System.out.println(provider.getClass().getName()));
+```
+It should print `com.openpojo.dns.service.java.spi.DnsControlResolverProvider`.
+
+**If you cannot change the order**, run with `-Dorg.dnsjava.spi.enable=true` and call `DnsControl.install()` early
+at startup: dnsjava's provider then answers through the resolver DNSControl installed.
+
 This caveat goes away once dnsjava gains a hook for plugging in a default resolver
 ([#26](https://github.com/OpenPojo/dnscontrol/issues/26)).
 
