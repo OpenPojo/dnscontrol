@@ -1,9 +1,29 @@
 ## DNSControl [![CI](https://github.com/OpenPojo/dnscontrol/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/OpenPojo/dnscontrol/actions/workflows/ci.yml) [![Coverage Status](https://coveralls.io/repos/github/OpenPojo/dnscontrol/badge.svg?branch=master)](https://coveralls.io/github/OpenPojo/dnscontrol?branch=master) [![Maven Central](https://img.shields.io/maven-central/v/com.openpojo/dnscontrol)](https://central.sonatype.com/artifact/com.openpojo/dnscontrol)
-### Simplified control over DNS routing in JAVA
-When you need more control on which DNS servers to use in Java for certain hosts or domains.
+### Simplified control over DNS routing in Java
+Pick which DNS servers answer for which hosts or domains, for the whole JVM, from one small config file.
 
-#### Quick startup
-Create a DNS Control configuration file as such:
+DNSControl is a Java 21+ resolver plugin built on [dnsjava](https://github.com/dnsjava/dnsjava). It plugs into the
+JDK through the standard `java.net.spi.InetAddressResolverProvider` service ([JEP 418](https://openjdk.org/jeps/418)),
+so every `InetAddress` lookup in the JVM goes through its routing table. No JVM flags and no code changes are needed.
+
+#### Quick start
+1. Add the dependency (it brings dnsjava 3.7 with it):
+   ```xml
+   <dependency>
+     <groupId>com.openpojo</groupId>
+     <artifactId>dnscontrol</artifactId>
+     <version>1.0.0</version>
+   </dependency>
+   ```
+   Gradle: `implementation 'com.openpojo:dnscontrol:1.0.0'`. Without a build tool, put `dnscontrol-1.0.0.jar` and
+   `dnsjava-3.7.0.jar` on the class path.
+2. Drop a `dnscontrol.conf` into a directory on the class path (or the working directory), or point
+   `-Ddnscontrol.conf.file` at one.
+3. Start the application as usual. DNSControl installs itself on the first host name lookup.
+
+#### Config file
+A Java properties file: the left-hand side is the destination, the right-hand side a comma-separated list of DNS
+servers.
 ```properties
 # Selection order is more specific wins
 # For example, if you have a host, domain, and default override, they will be processed in that order.
@@ -27,23 +47,85 @@ hiddenhost.openpojo.com=
 
 # Finally if you want to use your current system's DNS servers without having to know the entries.
 unchanged.resolution.openpojo.com=SYSTEM
-```
-startup your JVM passing NameService provider as well as DNS routing file
-```sh
-java -Dsun.net.spi.nameservice.provider.1=dns,dnscontrol \
-     -Ddnscontrol.conf.file=/path/where/dns_control_file
-```
-If you have a hosts file you'd like to also use you may use the jdk.net.hosts.file property and add it to your startup parameters
-```sh
-java -Dsun.net.spi.nameservice.provider.1=dns,dnscontrol \
-     -Ddnscontrol.conf.file=/path/where/dns_control_file \
-     -Djdk.net.hosts.file=/path/where/hosts_file
-```
-##### Notes:
-1. The default value for dnscontrol.conf.file is /dnscontrol.conf on root of the classpath.
-2. The Hosts file is the highest priority when it comes to resolution.
 
-##### Environment
-Currently DNSControl runs on Java 1.7 & 1.8.
+# A server may carry a port; IPv6 addresses take brackets when they do
+.lab.openpojo.com=10.0.3.3:5353,[2001:db8::53]:5353
+```
+- A server is an IP address, optionally with a port (`host:port`, `[ipv6]:port`); the port defaults to 53.
+- `SYSTEM` stands for the machine's own DNS servers (e.g. `/etc/resolv.conf`).
+- An empty value suppresses the destination: no server is asked and the lookup fails.
+- Anything that matches no entry goes to the `.` servers if set, otherwise to the machine's own DNS servers.
+- `dnscontrol.conf.file` is looked up on the class path first, then as a file path. A file packed inside a jar is
+  not read. With no config file at all, DNSControl still serves the hosts file and the TTL-respecting cache below.
 
-Builds on the functionality provided by [dnsjava](http://dnsjava.org/).
+#### Hosts file
+`-Djdk.net.hosts.file=/path/to/hosts` gives DNSControl a hosts file that is checked before any DNS server. Unlike the
+JDK's built-in resolver, where that property replaces DNS altogether, here names not in the file still go through the
+routing table. Edits to the file are picked up within `dnsjava.hostsfile.change_check_interval_ms`, which DNSControl
+defaults to 1000 ms (dnsjava's own default is five minutes). Without the property, dnsjava reads the system hosts file.
+
+`localhost` and the machine's own host name are always answered by the JDK's built-in resolver.
+
+#### JVM host name cache
+The JDK caches every successful lookup for 30 seconds (failed ones for 10) by default. That cache sits above any
+resolver provider, so above DNSControl, and it ignores DNS record TTLs. To let DNSControl's TTL-respecting cache
+decide, turn the JDK cache off:
+```sh
+java -Dsun.net.inetaddr.ttl=0 ...
+```
+or set `networkaddress.cache.ttl=0` in the JDK's `java.security` file (that is a security property, not a system
+property). DNSControl logs one warning at install when neither is set; any explicit value silences it.
+
+#### Properties
+| Property | Default | What it does |
+|---|---|---|
+| `dnscontrol.conf.file` | `dnscontrol.conf` | Routing config: class path resource first, then file path. |
+| `dnscontrol.enabled` | `true` | `false` turns DNSControl off completely: the JVM keeps its built-in resolver and `DnsControl.install()` does nothing. Useful when the jar arrives through a transitive dependency. |
+| `dnscontrol.autoinstall` | `true` | `false` stops the plugin from taking over JVM lookups: `InetAddress` stays with the built-in resolver for the life of the JVM. `DnsControl.install()` then routes only code that uses dnsjava's `Lookup` directly. |
+| `dnscontrol.search.domain` | unset | Search domain appended to names that are not fully qualified. |
+| `sun.net.spi.nameservice.domain` | unset | Deprecated alias of `dnscontrol.search.domain`; logs a warning when used. |
+| `sun.net.spi.nameservice.nameservers` | unset | Comma-separated default DNS servers, used in place of the machine's own when the config file has no `.` entry. |
+| `jdk.net.hosts.file` | unset | Hosts file checked before DNS (see above). |
+| `dnsjava.hostsfile.change_check_interval_ms` | `1000` | How often that hosts file is re-checked for edits (dnsjava's property; DNSControl sets the default). |
+| `sun.net.inetaddr.ttl` / `networkaddress.cache.ttl` | JDK: 30 s | JDK host name cache (see above). |
+
+#### Programmatic use
+Applications that use dnsjava's `Lookup` directly, or that run with `dnscontrol.autoinstall=false`, can install
+DNSControl themselves. `install()` loads the config file (if any) and makes the routing resolver dnsjava's default:
+```java
+DnsControl.install();
+Record[] answers = new Lookup("www.openpojo.com", Type.A).run();
+```
+Routes can also be built in code instead of (or on top of) a config file:
+```java
+RoutingTable table = RoutingTableBuilder.create()
+    .with(".openpojo.com", List.of("10.0.2.2"))
+    .with("www.openpojo.com", List.of("10.1.1.1:5353"))
+    .with("hiddenhost.openpojo.com", List.of())
+    .build();
+DnsControl.install().setRoutingTable(table);
+```
+`DnsControl.uninstall()` gives dnsjava back the resolver and hosts file it had before.
+
+#### Class path order
+The JDK uses the first `InetAddressResolverProvider` it finds on the class path. dnsjava ships one too, which is off
+unless `org.dnsjava.spi.enable=true`. If the dnsjava jar comes before dnscontrol, the JDK picks dnsjava's provider,
+keeps its built-in resolver, and DNSControl never runs. Maven puts a direct dependency ahead of its transitive ones,
+so there this only bites when the application also declares dnsjava itself, ahead of dnscontrol. Either list
+dnscontrol first, or run with `-Dorg.dnsjava.spi.enable=true` and call `DnsControl.install()` early at startup.
+This caveat goes away once dnsjava gains a hook for plugging in a default resolver
+([#26](https://github.com/OpenPojo/dnscontrol/issues/26)).
+
+#### Java 7 and 8
+1.0.0 needs Java 21. The Java 7/8 line (0.0.x, `-Dsun.net.spi.nameservice.provider.1=dns,dnscontrol`) is frozen on the
+[`java8-maintenance`](https://github.com/OpenPojo/dnscontrol/tree/java8-maintenance) branch, tag
+[`v0.0.8-java8-final`](https://github.com/OpenPojo/dnscontrol/tree/v0.0.8-java8-final). No further releases are
+planned for it.
+
+#### Building
+```sh
+./mvnw verify
+```
+Needs JDK 21 or later; the build is tested on 21, 25 and 27. See [CHANGELOG.md](CHANGELOG.md) for what changed in 1.0.0.
+
+Builds on the functionality provided by [dnsjava](https://github.com/dnsjava/dnsjava).
