@@ -18,6 +18,9 @@
 
 package com.openpojo.dns.routing;
 
+import java.util.Collection;
+import java.util.Collections;
+
 import org.xbill.DNS.Resolver;
 
 /**
@@ -27,4 +30,12 @@ public interface RoutingTable {
   String DOT = ".";
 
   Resolver getResolverFor(String name);
+
+  /**
+   * Every resolver this table routes to, so settings such as the timeout can reach all of them. Defaults to none for
+   * tables written before 1.1.0.
+   */
+  default Collection<Resolver> resolvers() {
+    return Collections.emptyList();
+  }
 }

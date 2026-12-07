@@ -18,6 +18,8 @@
 
 package com.openpojo.dns.routing.impl;
 
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -46,6 +48,11 @@ public class OptimizedRoutingTable implements RoutingTable {
       resolver = compiledMap.get(key + DOT);
     }
     return resolver;
+  }
+
+  @Override
+  public Collection<Resolver> resolvers() {
+    return Collections.unmodifiableCollection(compiledMap.values());
   }
 
 }

@@ -19,6 +19,7 @@
 package com.openpojo.dns.resolve;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.openpojo.dns.routing.RoutingTable;
@@ -31,6 +32,7 @@ import org.xbill.DNS.Resolver;
  */
 public class RoutingResolver extends UnimplementedResolver {
   private final AtomicReference<RoutingTable> safeAccessRoutingTable = new AtomicReference<>();
+  private final AtomicReference<Duration> timeout = new AtomicReference<>();
   private final Resolver defaultSystemResolver;
 
   public RoutingResolver(Resolver defaultSystemResolver) {
@@ -38,11 +40,29 @@ public class RoutingResolver extends UnimplementedResolver {
   }
 
   public void setRoutingTable(RoutingTable routingTable) {
+    applyTimeout(routingTable, timeout.get());
     safeAccessRoutingTable.set(routingTable);
   }
 
   public RoutingTable getRoutingTable() {
     return safeAccessRoutingTable.get();
+  }
+
+  @Override
+  public void setTimeout(Duration timeout) {
+    this.timeout.set(timeout);
+    defaultSystemResolver.setTimeout(timeout);
+    applyTimeout(safeAccessRoutingTable.get(), timeout);
+  }
+
+  @Override
+  public Duration getTimeout() {
+    return defaultSystemResolver.getTimeout();
+  }
+
+  private static void applyTimeout(RoutingTable routingTable, Duration timeout) {
+    if (routingTable != null && timeout != null)
+      routingTable.resolvers().forEach(resolver -> resolver.setTimeout(timeout));
   }
 
   @Override

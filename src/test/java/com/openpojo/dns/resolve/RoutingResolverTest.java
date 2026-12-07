@@ -19,6 +19,7 @@
 package com.openpojo.dns.resolve;
 
 import java.net.InetAddress;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.xbill.DNS.ARecord;
 import org.xbill.DNS.DClass;
+import org.xbill.DNS.ExtendedResolver;
 import org.xbill.DNS.Lookup;
 import org.xbill.DNS.Message;
 import org.xbill.DNS.Name;
@@ -60,7 +62,7 @@ class RoutingResolverTest {
   private static final Name ROUTED_HOST = name("host." + ROUTED_DOMAIN);
   private static final Name OTHER_HOST = name("host.other.test.");
 
-  private final List<String> implementedMethods = Arrays.asList("setRoutingTable", "getRoutingTable", "send");
+  private final List<String> implementedMethods = Arrays.asList("setRoutingTable", "getRoutingTable", "send", "setTimeout", "getTimeout", "applyTimeout");
 
   private FakeDnsServer defaultServer;
   private FakeDnsServer routedServer;
@@ -147,6 +149,88 @@ class RoutingResolverTest {
 
     new Lookup(ROUTED_HOST, Type.A).run();
     assertThat(routedServer.queries().size(), is(2));
+  }
+
+  @Test
+  void shouldApplyTheTimeoutToTheDefaultResolver() {
+    ExtendedResolver defaultResolver = new ExtendedResolver(List.of());
+    RoutingResolver routingResolver = new RoutingResolver(defaultResolver);
+
+    routingResolver.setTimeout(Duration.ofMillis(1500));
+
+    assertThat(defaultResolver.getTimeout(), is(Duration.ofMillis(1500)));
+  }
+
+  @Test
+  void shouldApplyTheTimeoutToEveryRouteInTheRoutingTable() {
+    ExtendedResolver routeResolver = new ExtendedResolver(List.of());
+    RoutingResolver routingResolver = new RoutingResolver(new ExtendedResolver(List.of()));
+    routingResolver.setRoutingTable(new OptimizedRoutingTable(Map.of(ROUTED_DOMAIN, routeResolver)));
+
+    routingResolver.setTimeout(Duration.ofMillis(1500));
+
+    assertThat(routeResolver.getTimeout(), is(Duration.ofMillis(1500)));
+  }
+
+  @Test
+  void shouldApplyAnEarlierTimeoutToARoutingTableSetLater() {
+    ExtendedResolver routeResolver = new ExtendedResolver(List.of());
+    RoutingResolver routingResolver = new RoutingResolver(new ExtendedResolver(List.of()));
+    routingResolver.setTimeout(Duration.ofMillis(1500));
+
+    routingResolver.setRoutingTable(new OptimizedRoutingTable(Map.of(ROUTED_DOMAIN, routeResolver)));
+
+    assertThat(routeResolver.getTimeout(), is(Duration.ofMillis(1500)));
+  }
+
+  @Test
+  void shouldAcceptATimeoutWhenARouteIsSuppressed() {
+    ExtendedResolver routeResolver = new ExtendedResolver(List.of());
+    RoutingResolver routingResolver = new RoutingResolver(new ExtendedResolver(List.of()));
+    routingResolver.setRoutingTable(new OptimizedRoutingTable(Map.of(
+        ROUTED_DOMAIN, new NoOpResolver(),
+        "other.test.", routeResolver)));
+
+    routingResolver.setTimeout(Duration.ofMillis(1500));
+
+    assertThat(routeResolver.getTimeout(), is(Duration.ofMillis(1500)));
+  }
+
+  @Test
+  @SuppressWarnings("deprecation")
+  void shouldApplyATimeoutGivenThroughTheDeprecatedOverloads() {
+    ExtendedResolver defaultResolver = new ExtendedResolver(List.of());
+    RoutingResolver routingResolver = new RoutingResolver(defaultResolver);
+
+    routingResolver.setTimeout(2);
+    assertThat(defaultResolver.getTimeout(), is(Duration.ofSeconds(2)));
+
+    routingResolver.setTimeout(1, 500);
+    assertThat(defaultResolver.getTimeout(), is(Duration.ofMillis(1500)));
+  }
+
+  @Test
+  void shouldReportTheTimeoutOfTheDefaultResolver() {
+    ExtendedResolver defaultResolver = new ExtendedResolver(List.of());
+    defaultResolver.setTimeout(Duration.ofMillis(2500));
+    RoutingResolver routingResolver = new RoutingResolver(defaultResolver);
+    assertThat(routingResolver.getTimeout(), is(Duration.ofMillis(2500)));
+
+    routingResolver.setTimeout(Duration.ofMillis(1500));
+
+    assertThat(routingResolver.getTimeout(), is(Duration.ofMillis(1500)));
+  }
+
+  @Test
+  void shouldStillApplyTheTimeoutWithARoutingTableThatListsNoResolvers() {
+    ExtendedResolver defaultResolver = new ExtendedResolver(List.of());
+    RoutingResolver routingResolver = new RoutingResolver(defaultResolver);
+    RoutingTable tableWrittenBefore110 = name -> null;
+    routingResolver.setRoutingTable(tableWrittenBefore110);
+
+    routingResolver.setTimeout(Duration.ofMillis(1500));
+
+    assertThat(defaultResolver.getTimeout(), is(Duration.ofMillis(1500)));
   }
 
   @Test

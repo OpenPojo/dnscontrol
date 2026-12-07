@@ -63,16 +63,6 @@ public class UnimplementedResolver implements Resolver {
   }
 
   @Override
-  public void setTimeout(int secs, int msecs) {
-    throw RoutingException.getInstance("Operation not supported");
-  }
-
-  @Override
-  public void setTimeout(int secs) {
-    throw RoutingException.getInstance("Operation not supported");
-  }
-
-  @Override
   public void setTimeout(Duration timeout) {
     throw RoutingException.getInstance("Operation not supported");
   }

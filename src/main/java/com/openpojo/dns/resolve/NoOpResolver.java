@@ -18,6 +18,8 @@
 
 package com.openpojo.dns.resolve;
 
+import java.time.Duration;
+
 import com.openpojo.dns.exception.ResolveException;
 import org.xbill.DNS.Flags;
 import org.xbill.DNS.Header;
@@ -27,6 +29,11 @@ import org.xbill.DNS.Message;
  * @author oshoukry
  */
 public class NoOpResolver extends UnimplementedResolver {
+
+  /** Accepted and ignored: this resolver answers at once and never waits on a server. */
+  @Override
+  public void setTimeout(Duration timeout) {
+  }
 
   @Override
   public Message send(Message query) {
