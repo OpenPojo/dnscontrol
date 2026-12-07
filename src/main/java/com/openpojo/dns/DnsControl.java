@@ -22,6 +22,7 @@ import java.net.UnknownHostException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Logger;
 
 import com.openpojo.dns.cache.JdkAddressCache;
 import com.openpojo.dns.config.DnsConfigReader;
@@ -45,6 +46,7 @@ import static com.openpojo.dns.routing.RoutingTable.DOT;
  * @author oshoukry
  */
 public class DnsControl {
+  private static final Logger LOGGER = Logger.getLogger(DnsControl.class.getName());
 
   private final RoutingResolver routingResolver;
   private final Resolver defaultResolver;
@@ -92,9 +94,7 @@ public class DnsControl {
     hostsFileParserBeforeInstall = Lookup.getDefaultHostsFileParser();
 
     new DefaultDomain().init();
-    String timeoutMs = System.getProperty(TIMEOUT_MS);
-    if (timeoutMs != null)
-      routingResolver.setTimeout(Duration.ofMillis(Long.parseLong(timeoutMs)));
+    applyConfiguredTimeout();
     RoutingTableBuilder builder = RoutingTableBuilder.create().with(DnsConfigReaderFactory.getDnsConfigFileReader());
     if (!builder.getDestinationMap().isEmpty())
       setRoutingTable(builder.build());
@@ -116,6 +116,27 @@ public class DnsControl {
 
   /** How long, in milliseconds, a lookup waits on its route before giving up; dnsjava's own default (10 s) when unset. */
   public static final String TIMEOUT_MS = "dnscontrol.timeout.ms";
+
+  private void applyConfiguredTimeout() {
+    String timeoutMs = System.getProperty(TIMEOUT_MS);
+    if (timeoutMs == null)
+      return;
+    Duration timeout = positiveMillis(timeoutMs);
+    if (timeout == null)
+      LOGGER.warning("Ignoring " + TIMEOUT_MS + "=[" + timeoutMs + "]: not a positive whole number of milliseconds;"
+          + " lookups keep dnsjava's default timeout");
+    else
+      routingResolver.setTimeout(timeout);
+  }
+
+  private static Duration positiveMillis(String value) {
+    try {
+      long millis = Long.parseLong(value);
+      return millis > 0 ? Duration.ofMillis(millis) : null;
+    } catch (NumberFormatException e) {
+      return null;
+    }
+  }
 
   /** The JDK's own property for an alternate hosts file; honoured here because dnsjava only knows the system one. */
   public static final String JDK_NET_HOSTS_FILE = "jdk.net.hosts.file";

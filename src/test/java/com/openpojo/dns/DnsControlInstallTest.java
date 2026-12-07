@@ -37,6 +37,8 @@ import com.openpojo.dns.testing.FakeDnsServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.xbill.DNS.ARecord;
 import org.xbill.DNS.DClass;
 import org.xbill.DNS.Lookup;
@@ -112,6 +114,19 @@ class DnsControlInstallTest {
     RoutingResolver routingResolver = (RoutingResolver) Lookup.getDefaultResolver();
     assertThat(routingResolver.getTimeout(), is(Duration.ofMillis(1500)));
     assertThat(routingResolver.getRoutingTable().getResolverFor("host.a.test.").getTimeout(), is(Duration.ofMillis(1500)));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "abc", "0", "-5", "1.5" })
+  void shouldWarnAndKeepDnsjavasTimeoutWhenTheConfiguredTimeoutIsNotAPositiveWholeNumber(String timeoutMs) {
+    System.setProperty(DnsControl.TIMEOUT_MS, timeoutMs);
+
+    List<LogRecord> records = capturingLogsOf(DnsControl.class, DnsControl::install);
+
+    assertThat(Lookup.getDefaultResolver().getTimeout(), is(Duration.ofSeconds(10)));
+    assertThat(records, hasSize(1));
+    assertThat(records.get(0).getLevel(), is(Level.WARNING));
+    assertThat(records.get(0).getMessage(), allOf(containsString("dnscontrol.timeout.ms"), containsString("[" + timeoutMs + "]")));
   }
 
   @Test
