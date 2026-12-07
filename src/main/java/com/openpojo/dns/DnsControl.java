@@ -92,6 +92,9 @@ public class DnsControl {
     hostsFileParserBeforeInstall = Lookup.getDefaultHostsFileParser();
 
     new DefaultDomain().init();
+    String timeoutMs = System.getProperty(TIMEOUT_MS);
+    if (timeoutMs != null)
+      routingResolver.setTimeout(Duration.ofMillis(Long.parseLong(timeoutMs)));
     RoutingTableBuilder builder = RoutingTableBuilder.create().with(DnsConfigReaderFactory.getDnsConfigFileReader());
     if (!builder.getDestinationMap().isEmpty())
       setRoutingTable(builder.build());
@@ -110,6 +113,9 @@ public class DnsControl {
     Lookup.setDefaultHostsFileParser(hostsFileParserBeforeInstall);
     installed = false;
   }
+
+  /** How long, in milliseconds, a lookup waits on its route before giving up; dnsjava's own default (10 s) when unset. */
+  public static final String TIMEOUT_MS = "dnscontrol.timeout.ms";
 
   /** The JDK's own property for an alternate hosts file; honoured here because dnsjava only knows the system one. */
   public static final String JDK_NET_HOSTS_FILE = "jdk.net.hosts.file";

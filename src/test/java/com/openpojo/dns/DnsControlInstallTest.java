@@ -22,6 +22,7 @@ import java.net.InetAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.logging.Level;
@@ -86,6 +87,7 @@ class DnsControlInstallTest {
     System.clearProperty(DnsControl.DNSJAVA_HOSTS_FILE_CHECK_INTERVAL);
     System.clearProperty(DnsControl.ENABLED);
     System.clearProperty(Initializer.DNSCONTROL_SEARCH_DOMAIN);
+    System.clearProperty(DnsControl.TIMEOUT_MS);
     Lookup.refreshDefault();
     DnsControl.recreateInstance();
     domainServer.close();
@@ -99,6 +101,17 @@ class DnsControlInstallTest {
     new Lookup(question.getName(), Type.A).run();
 
     assertThat(domainServer.queries(), contains(question));
+  }
+
+  @Test
+  void shouldApplyTheConfiguredTimeoutToEveryRoute() {
+    System.setProperty(DnsControl.TIMEOUT_MS, "1500");
+
+    DnsControl.install();
+
+    RoutingResolver routingResolver = (RoutingResolver) Lookup.getDefaultResolver();
+    assertThat(routingResolver.getTimeout(), is(Duration.ofMillis(1500)));
+    assertThat(routingResolver.getRoutingTable().getResolverFor("host.a.test.").getTimeout(), is(Duration.ofMillis(1500)));
   }
 
   @Test
