@@ -45,9 +45,11 @@ public final class FakeDnsServer implements AutoCloseable {
   private final Thread listener;
   private final List<Record> records = new CopyOnWriteArrayList<>();
   private final List<Record> queries = new CopyOnWriteArrayList<>();
+  private final boolean silent;
 
-  private FakeDnsServer(DatagramSocket socket) {
+  private FakeDnsServer(DatagramSocket socket, boolean silent) {
     this.socket = socket;
+    this.silent = silent;
     this.listener = new Thread(this::serve, "fake-dns-" + socket.getLocalPort());
     this.listener.setDaemon(true);
   }
@@ -57,7 +59,16 @@ public final class FakeDnsServer implements AutoCloseable {
    * macOS network setups refuse to connect a wildcard-bound UDP socket to 127.0.0.1 while ::1 always works.
    */
   public static FakeDnsServer start() throws IOException {
-    FakeDnsServer server = new FakeDnsServer(bindLoopback());
+    return start(false);
+  }
+
+  /** A server that is up but never answers, like one dropped behind a firewall: it records each question and stays quiet. */
+  public static FakeDnsServer startSilent() throws IOException {
+    return start(true);
+  }
+
+  private static FakeDnsServer start(boolean silent) throws IOException {
+    FakeDnsServer server = new FakeDnsServer(bindLoopback(), silent);
     server.listener.start();
     return server;
   }
@@ -101,7 +112,10 @@ public final class FakeDnsServer implements AutoCloseable {
       DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
       try {
         socket.receive(packet);
-        byte[] reply = respondTo(new Message(packet.getData())).toWire(MAX_UDP_MESSAGE);
+        Message response = respondTo(new Message(packet.getData()));
+        if (silent)
+          continue;
+        byte[] reply = response.toWire(MAX_UDP_MESSAGE);
         socket.send(new DatagramPacket(reply, reply.length, packet.getSocketAddress()));
       } catch (IOException closedOrMalformed) {
         // A closed socket ends the loop; a malformed packet is dropped like a real server would.

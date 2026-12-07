@@ -215,6 +215,8 @@
           <excludedTestClasses>
             <!-- Re-runs every other test class through JUnitCore; meaningless and very slow under mutation. -->
             <param>com.openpojo.dns.structure.OutOfOrderTestFragilityTest</param>
+            <!-- Waits out a real 5 s per-server timeout; ResolverFactoryTest covers the same line in milliseconds. -->
+            <param>com.openpojo.dns.routing.RouteFailoverIT</param>
           </excludedTestClasses>
           <outputFormats>
             <param>HTML</param>

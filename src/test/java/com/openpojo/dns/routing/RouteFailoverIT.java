@@ -1,0 +1,80 @@
+/*
+ * Copyright (c) 2018-2026 Osman Shoukry
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express
+ * or implied.
+ *
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.openpojo.dns.routing;
+
+import java.net.InetAddress;
+import java.util.List;
+
+import com.openpojo.dns.resolve.RoutingResolver;
+import com.openpojo.dns.routing.impl.RoutingTableBuilder;
+import com.openpojo.dns.testing.FakeDnsServer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.xbill.DNS.ARecord;
+import org.xbill.DNS.DClass;
+import org.xbill.DNS.Message;
+import org.xbill.DNS.Name;
+import org.xbill.DNS.Record;
+import org.xbill.DNS.Section;
+import org.xbill.DNS.SimpleResolver;
+import org.xbill.DNS.Type;
+
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.is;
+
+/**
+ * A route with two servers whose first is up but never answers: the lookup must still be answered by the second.
+ * An integration test because it waits out a real per-server timeout (5 s), too slow to repeat under mutation testing.
+ */
+class RouteFailoverIT {
+  private static final Name HOST = Name.fromConstantString("host.failover.test.");
+
+  private FakeDnsServer silentServer;
+  private FakeDnsServer answeringServer;
+
+  @BeforeEach
+  void startServers() throws Exception {
+    silentServer = FakeDnsServer.startSilent();
+    answeringServer = FakeDnsServer.start();
+    answeringServer.addRecord(new ARecord(HOST, DClass.IN, 300, InetAddress.getByName("10.0.0.7")));
+  }
+
+  @AfterEach
+  void stopServers() {
+    silentServer.close();
+    answeringServer.close();
+  }
+
+  @Test
+  void aSilentFirstServerFailsOverToTheNext() throws Exception {
+    RoutingTable table = RoutingTableBuilder.create()
+        .with(".failover.test", List.of(silentServer.hostAndPort(), answeringServer.hostAndPort()))
+        .build();
+    RoutingResolver resolver = new RoutingResolver(new SimpleResolver(answeringServer.address()));
+    resolver.setRoutingTable(table);
+
+    Message response = resolver.send(Message.newQuery(Record.newRecord(HOST, Type.A, DClass.IN)));
+
+    Record[] answers = response.getSectionArray(Section.ANSWER);
+    assertThat(answers.length, is(1));
+    assertThat(((ARecord) answers[0]).getAddress(), is(InetAddress.getByName("10.0.0.7")));
+    assertThat(silentServer.queries(), contains(Record.newRecord(HOST, Type.A, DClass.IN)));
+  }
+}
