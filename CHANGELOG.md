@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.2
+
+### Fixed
+- Failover between the servers of a route ([#48](https://github.com/OpenPojo/dnscontrol/issues/48)). Each server
+  waited the full 10 s query timeout, so a first server that never answers failed the lookup without the next one
+  being tried. Each server now gives up after 5 s, so the next server gets a turn.
+
 ## 1.0.1
 
 ### Fixed

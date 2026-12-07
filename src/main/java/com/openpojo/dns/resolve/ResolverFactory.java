@@ -34,10 +34,18 @@ import static com.openpojo.dns.config.utils.ServerAddressParser.parse;
  */
 public final class ResolverFactory {
 
+  /**
+   * Each server gives up after {@link ExtendedResolver#DEFAULT_RESOLVER_TIMEOUT}, well inside the query's own timeout,
+   * so a server that never answers leaves time for the next one. Without it every server keeps dnsjava's 10 s default,
+   * the same as the query's, and a silent first server fails the lookup.
+   */
   public static ExtendedResolver extendedResolverFor(Collection<String> servers) throws UnknownHostException {
     List<Resolver> resolvers = new ArrayList<>();
-    for (String server : servers)
-      resolvers.add(new SimpleResolver(parse(server)));
+    for (String server : servers) {
+      SimpleResolver resolver = new SimpleResolver(parse(server));
+      resolver.setTimeout(ExtendedResolver.DEFAULT_RESOLVER_TIMEOUT);
+      resolvers.add(resolver);
+    }
     return new ExtendedResolver(resolvers);
   }
 
