@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1
+
+### Fixed
+- No logging binding is shipped any more. 1.0.0 brought `slf4j-jdk14` in at runtime, which never bound (dnsjava's
+  `slf4j-api` 1.7 wins over the 2.x binding) and clashed with an application's own binding. dnsjava still logs
+  through `slf4j-api`; add the binding of your choice to see its logs.
+
 ## 1.0.0
 
 DNSControl is now a resolver plugin for Java 21+ built on dnsjava 3.7. The config file format is unchanged; how
