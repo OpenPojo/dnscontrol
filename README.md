@@ -71,9 +71,10 @@ unchanged.resolution.openpojo.com=SYSTEM
 A DNS query gives up after 10 s, dnsjava's default. `-Ddnscontrol.timeout.ms=3000` changes that for every route, and
 so does `Lookup.getDefaultResolver().setTimeout(...)` once DNSControl is installed; values above one hour are
 rejected. The time is shared between a route's servers so a server that never answers still leaves the next one a
-turn: each server gets an equal part per try, at least 1 s and at most 5 s, and servers are tried again until the
-timeout is used up. Two servers with a 3 s timeout get 1.5 s each; three with a 1 s timeout get 1 s each, so only the
-first is asked; one server with a 30 s timeout gets six tries of 5 s.
+turn: each server gets an equal part per try, at least 1 s and at most 5 s, and dnsjava tries each server up to 3
+times. Two servers with a 3 s timeout get 1.5 s each; three with a 1 s timeout get 1 s each, so only the first is
+asked. A server that does not answer is given up on after 15 s whatever the timeout, so on a one-server route a
+timeout above 15 s makes no difference.
 
 `InetAddress.getByName` asks for IPv4 and IPv6 addresses one after the other, so a name on a route that does not
 answer can take twice the timeout, and longer when a search domain adds more names to try.
