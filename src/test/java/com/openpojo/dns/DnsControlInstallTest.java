@@ -149,7 +149,7 @@ class DnsControlInstallTest {
   @Test
   void shouldLeaveDnsjavaAsItWasWhenInstallFailsAfterRegisteringTheRoutingResolver() throws Exception {
     hostsFileWith("10.0.0.5 server50.a.test");
-    System.setProperty(DnsControl.DNSJAVA_HOSTS_FILE_CHECK_INTERVAL, "5s");
+    makeTheHostsFileStepFail();
     System.setProperty(DnsControl.TIMEOUT_MS, "1500");
     Resolver resolverBefore = Lookup.getDefaultResolver();
     HostsFileParser hostsFileParserBefore = Lookup.getDefaultHostsFileParser();
@@ -159,6 +159,18 @@ class DnsControlInstallTest {
     assertThat(Lookup.getDefaultResolver(), sameInstance(resolverBefore));
     assertThat(Lookup.getDefaultHostsFileParser(), sameInstance(hostsFileParserBefore));
     assertThat(DnsControl.getInstance().isRoutingResolverRegistered(), is(false));
+    System.clearProperty(DnsControl.DNSJAVA_HOSTS_FILE_CHECK_INTERVAL);
+    System.clearProperty(DnsControl.TIMEOUT_MS);
+    DnsControl.install();
+    assertThat(Lookup.getDefaultResolver().getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
+  }
+
+  /**
+   * install() fails after registering the routing resolver, at the hosts-file step, because dnsjava's check interval
+   * is not a number. Any failure at that step would do; this is the one reachable from a test.
+   */
+  private static void makeTheHostsFileStepFail() {
+    System.setProperty(DnsControl.DNSJAVA_HOSTS_FILE_CHECK_INTERVAL, "5s");
   }
 
   @Test
