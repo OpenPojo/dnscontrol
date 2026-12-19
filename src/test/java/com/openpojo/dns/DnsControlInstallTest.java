@@ -31,6 +31,7 @@ import java.util.logging.LogRecord;
 
 import com.openpojo.dns.cache.JdkAddressCache;
 import com.openpojo.dns.config.DnsConfigReader;
+import com.openpojo.dns.exception.RouteSetupException;
 import com.openpojo.dns.resolve.RoutingResolver;
 import com.openpojo.dns.routing.RoutingTable;
 import com.openpojo.dns.routing.impl.OptimizedRoutingTable;
@@ -52,6 +53,7 @@ import org.xbill.DNS.Type;
 import org.xbill.DNS.hosts.HostsFileParser;
 
 import static com.openpojo.dns.cache.JdkAddressCache.SUN_NET_INETADDR_TTL;
+import static com.openpojo.dns.constants.TestConstants.UNKNOWN_SERVER;
 import static com.openpojo.dns.testing.CapturedLogs.capturingLogsOf;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.allOf;
@@ -64,6 +66,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.sameInstance;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * DnsControl as a plugin on dnsjava: install() wires the routing table, hosts file and caches into Lookup so that any
@@ -131,6 +134,23 @@ class DnsControlInstallTest {
     RoutingResolver routingResolver = (RoutingResolver) Lookup.getDefaultResolver();
     assertThat(routingResolver.getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
     assertThat(routingResolver.getRoutingTable().getResolverFor("host.a.test.").getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
+  }
+
+  @Test
+  void shouldNotCarryATimeoutFromAFailedInstallIntoTheNextInstall() throws Exception {
+    Path goodConfig = Path.of(System.getProperty(DnsConfigReader.CONFIG_FILE_ENV_VARIABLE));
+    Path badConfig = Files.createTempFile("dnscontrol", ".conf");
+    Files.writeString(badConfig, ".a.test=" + UNKNOWN_SERVER + "\n");
+    System.setProperty(DnsConfigReader.CONFIG_FILE_ENV_VARIABLE, badConfig.toString());
+    System.setProperty(DnsControl.TIMEOUT_MS, "1500");
+    assertThrows(RouteSetupException.class, DnsControl::install);
+    System.setProperty(DnsConfigReader.CONFIG_FILE_ENV_VARIABLE, goodConfig.toString());
+    System.clearProperty(DnsControl.TIMEOUT_MS);
+
+    DnsControl.install();
+
+    RoutingResolver routingResolver = (RoutingResolver) Lookup.getDefaultResolver();
+    assertThat(routingResolver.getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
   }
 
   @Test

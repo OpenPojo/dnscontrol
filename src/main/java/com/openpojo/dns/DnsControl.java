@@ -98,12 +98,18 @@ public class DnsControl {
 
     new DefaultDomain().init();
     applyConfiguredTimeout();
-    RoutingTableBuilder builder = RoutingTableBuilder.create().with(DnsConfigReaderFactory.getDnsConfigFileReader());
-    if (!builder.getDestinationMap().isEmpty())
-      setRoutingTable(builder.build());
-    registerRoutingResolver();
-    hostsFileWatcher = installHostsFile();
-    JdkAddressCache.forThisJvm().warnIfAtDefault();
+    try {
+      RoutingTableBuilder builder = RoutingTableBuilder.create().with(DnsConfigReaderFactory.getDnsConfigFileReader());
+      if (!builder.getDestinationMap().isEmpty())
+        setRoutingTable(builder.build());
+      registerRoutingResolver();
+      hostsFileWatcher = installHostsFile();
+      JdkAddressCache.forThisJvm().warnIfAtDefault();
+    } catch (RuntimeException e) {
+      // Not installed, so uninstall() will not run: forget the timeout here, or the next install would inherit it.
+      routingResolver.clearTimeout();
+      throw e;
+    }
     installed = true;
   }
 
