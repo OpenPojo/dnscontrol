@@ -67,4 +67,24 @@ class ResolverFactoryTest {
     for (Resolver server : resolver.getResolvers())
       assertThat(server.getTimeout(), is(Duration.ofMillis(500)));
   }
+
+  @Test
+  void aLongTimeoutGetsEnoughTriesToUseAllOfIt() throws Exception {
+    ExtendedResolver resolver = ResolverFactory.extendedResolverFor(List.of("192.0.2.1"));
+
+    ResolverFactory.applyQueryTimeout(resolver, Duration.ofSeconds(30));
+
+    assertThat(resolver.getResolvers()[0].getTimeout(), is(Duration.ofSeconds(5)));
+    assertThat(resolver.getRetries(), is(6));
+  }
+
+  @Test
+  void aTimeoutThatThreeTriesAlreadyCoverKeepsDnsjavasThreeTries() throws Exception {
+    ExtendedResolver resolver = ResolverFactory.extendedResolverFor(List.of("192.0.2.1"));
+    ResolverFactory.applyQueryTimeout(resolver, Duration.ofSeconds(30));
+
+    ResolverFactory.applyQueryTimeout(resolver, Duration.ofSeconds(10));
+
+    assertThat(resolver.getRetries(), is(3));
+  }
 }
