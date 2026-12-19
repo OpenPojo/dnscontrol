@@ -261,6 +261,34 @@ class RoutingResolverTest {
   }
 
   @Test
+  void shouldSplitTheTimeoutBetweenTheServersOfEachRouteSoEveryServerGetsATurn() throws Exception {
+    ExtendedResolver defaultResolver = ResolverFactory.extendedResolverFor(List.of("192.0.2.1", "192.0.2.2"));
+    ExtendedResolver routeResolver = ResolverFactory.extendedResolverFor(List.of("192.0.2.3", "192.0.2.4"));
+    RoutingResolver routingResolver = new RoutingResolver(defaultResolver);
+    routingResolver.setRoutingTable(new OptimizedRoutingTable(Map.of(ROUTED_DOMAIN, routeResolver)));
+
+    routingResolver.setTimeout(Duration.ofSeconds(2));
+
+    for (ExtendedResolver route : List.of(defaultResolver, routeResolver)) {
+      assertThat(route.getTimeout(), is(Duration.ofSeconds(2)));
+      for (Resolver server : route.getResolvers())
+        assertThat(server.getTimeout(), is(Duration.ofSeconds(1)));
+    }
+  }
+
+  @Test
+  void shouldNeverGiveAServerMoreThanDnsjavasPerServerTimeout() throws Exception {
+    ExtendedResolver defaultResolver = ResolverFactory.extendedResolverFor(List.of("192.0.2.1", "192.0.2.2"));
+    RoutingResolver routingResolver = new RoutingResolver(defaultResolver);
+
+    routingResolver.setTimeout(Duration.ofSeconds(30));
+
+    assertThat(defaultResolver.getTimeout(), is(Duration.ofSeconds(30)));
+    for (Resolver server : defaultResolver.getResolvers())
+      assertThat(server.getTimeout(), is(ExtendedResolver.DEFAULT_RESOLVER_TIMEOUT));
+  }
+
+  @Test
   void shouldThrowUnImplementedOnAllMethods() {
     NotSupportedMethodsValidator.validateMethodsNotImplemented(RoutingResolver.class, implementedMethods);
   }

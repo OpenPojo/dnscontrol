@@ -37,4 +37,13 @@ class ResolverFactoryTest {
       assertThat(server.getTimeout(), is(ExtendedResolver.DEFAULT_RESOLVER_TIMEOUT));
     assertThat(resolver.getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
   }
+
+  @Test
+  void everyServerOfALongerRouteGetsATurnWithinTheDefaultQueryTimeout() throws Exception {
+    ExtendedResolver resolver = ResolverFactory.extendedResolverFor(List.of("192.0.2.1", "192.0.2.2", "192.0.2.3"));
+
+    for (Resolver server : resolver.getResolvers())
+      assertThat(server.getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT.dividedBy(3)));
+    assertThat(resolver.getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
+  }
 }

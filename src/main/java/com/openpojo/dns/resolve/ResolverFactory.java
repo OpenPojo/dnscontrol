@@ -19,8 +19,10 @@
 package com.openpojo.dns.resolve;
 
 import java.net.UnknownHostException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 
 import org.xbill.DNS.ExtendedResolver;
@@ -35,18 +37,31 @@ import static com.openpojo.dns.config.utils.ServerAddressParser.parse;
 public final class ResolverFactory {
 
   /**
-   * Each server gives up after {@link ExtendedResolver#DEFAULT_RESOLVER_TIMEOUT}, well inside the query's own timeout,
-   * so a server that never answers leaves time for the next one. Without it every server keeps dnsjava's 10 s default,
-   * the same as the query's, and a silent first server fails the lookup.
+   * One resolver per server, sharing the default 10 s query timeout as {@link #applyQueryTimeout} does: each server
+   * gets an equal share of it, at most {@link ExtendedResolver#DEFAULT_RESOLVER_TIMEOUT}. Without that every server
+   * keeps dnsjava's 10 s default, the same as the query's, and a silent first server fails the lookup.
    */
   public static ExtendedResolver extendedResolverFor(Collection<String> servers) throws UnknownHostException {
     List<Resolver> resolvers = new ArrayList<>();
-    for (String server : servers) {
-      SimpleResolver resolver = new SimpleResolver(parse(server));
-      resolver.setTimeout(ExtendedResolver.DEFAULT_RESOLVER_TIMEOUT);
-      resolvers.add(resolver);
+    for (String server : servers)
+      resolvers.add(new SimpleResolver(parse(server)));
+    ExtendedResolver resolver = new ExtendedResolver(resolvers);
+    applyQueryTimeout(resolver, ExtendedResolver.DEFAULT_TIMEOUT);
+    return resolver;
+  }
+
+  /**
+   * Sets how long a lookup on {@code resolver} may take. For an {@link ExtendedResolver} that time is shared out
+   * between its servers, so a server that never answers leaves the next one a turn, but no server waits longer than
+   * {@link ExtendedResolver#DEFAULT_RESOLVER_TIMEOUT}.
+   */
+  public static void applyQueryTimeout(Resolver resolver, Duration timeout) {
+    resolver.setTimeout(timeout);
+    if (resolver instanceof ExtendedResolver extendedResolver) {
+      Resolver[] servers = extendedResolver.getResolvers();
+      for (Resolver server : servers)
+        server.setTimeout(Collections.min(List.of(timeout.dividedBy(servers.length), ExtendedResolver.DEFAULT_RESOLVER_TIMEOUT)));
     }
-    return new ExtendedResolver(resolvers);
   }
 
   private ResolverFactory() { }

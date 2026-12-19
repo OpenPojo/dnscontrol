@@ -28,6 +28,8 @@ import org.xbill.DNS.Message;
 import org.xbill.DNS.Name;
 import org.xbill.DNS.Resolver;
 
+import static com.openpojo.dns.resolve.ResolverFactory.applyQueryTimeout;
+
 /**
  * @author oshoukry
  */
@@ -55,7 +57,7 @@ public class RoutingResolver extends UnimplementedResolver {
     if (timeout.isNegative() || timeout.isZero())
       throw new IllegalArgumentException("timeout must be positive, was " + timeout);
     this.timeout.set(timeout);
-    defaultSystemResolver.setTimeout(timeout);
+    applyQueryTimeout(defaultSystemResolver, timeout);
     applyTimeout(safeAccessRoutingTable.get(), timeout);
   }
 
@@ -66,7 +68,7 @@ public class RoutingResolver extends UnimplementedResolver {
 
   private static void applyTimeout(RoutingTable routingTable, Duration timeout) {
     if (routingTable != null && timeout != null)
-      routingTable.resolvers().forEach(resolver -> resolver.setTimeout(timeout));
+      routingTable.resolvers().forEach(resolver -> applyQueryTimeout(resolver, timeout));
   }
 
   @Override

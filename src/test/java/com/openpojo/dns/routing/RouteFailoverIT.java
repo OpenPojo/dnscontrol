@@ -98,4 +98,22 @@ class RouteFailoverIT {
 
     assertThat(waited, lessThan(Duration.ofSeconds(3)));
   }
+
+  @Test
+  void aShortTimeoutStillLeavesTheNextServerATurn() throws Exception {
+    RoutingTable table = RoutingTableBuilder.create()
+        .with(".failover.test", List.of(silentServer.hostAndPort(), answeringServer.hostAndPort()))
+        .build();
+    RoutingResolver resolver = new RoutingResolver(new SimpleResolver(answeringServer.address()));
+    resolver.setRoutingTable(table);
+    resolver.setTimeout(Duration.ofSeconds(2));
+
+    long start = System.nanoTime();
+    Message response = resolver.send(Message.newQuery(Record.newRecord(HOST, Type.A, DClass.IN)));
+    Duration waited = Duration.ofNanos(System.nanoTime() - start);
+
+    assertThat(((ARecord) response.getSectionArray(Section.ANSWER)[0]).getAddress(), is(InetAddress.getByName("10.0.0.7")));
+    assertThat(silentServer.queries(), contains(Record.newRecord(HOST, Type.A, DClass.IN)));
+    assertThat(waited, lessThan(Duration.ofSeconds(2)));
+  }
 }
