@@ -87,4 +87,13 @@ class ResolverFactoryTest {
 
     assertThat(resolver.getRetries(), is(3));
   }
+
+  @Test
+  void eachRoundOfTriesCoversEveryServerOfTheRoute() throws Exception {
+    ExtendedResolver resolver = ResolverFactory.extendedResolverFor(List.of("192.0.2.1", "192.0.2.2"));
+
+    ResolverFactory.applyQueryTimeout(resolver, Duration.ofSeconds(60));
+
+    assertThat(resolver.getRetries(), is(6));
+  }
 }
