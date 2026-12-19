@@ -93,6 +93,9 @@ public class RoutingResolver extends UnimplementedResolver {
   private static void applyTimeout(RoutingTable routingTable, Duration timeout) {
     if (routingTable == null || timeout == null)
       return;
+    if (listsNoResolvers(routingTable))
+      LOGGER.warning("Routing table [" + routingTable.getClass().getName() + "] lists no resolvers; its routes keep their "
+          + "own timeouts instead of " + timeout + " (override RoutingTable.resolvers() to change that)");
     for (Resolver resolver : routingTable.resolvers()) {
       try {
         applyQueryTimeout(resolver, timeout);
@@ -100,6 +103,15 @@ public class RoutingResolver extends UnimplementedResolver {
         LOGGER.warning("Route resolver [" + resolver.getClass().getName() + "] does not take a timeout ("
             + e.getMessage() + "); it keeps its own");
       }
+    }
+  }
+
+  /** Whether the table still has the default {@link RoutingTable#resolvers()}, as tables written for 1.0.x do. */
+  private static boolean listsNoResolvers(RoutingTable routingTable) {
+    try {
+      return routingTable.getClass().getMethod("resolvers").getDeclaringClass() == RoutingTable.class;
+    } catch (NoSuchMethodException e) {
+      throw new IllegalStateException("RoutingTable.resolvers() is part of the interface", e);
     }
   }
 

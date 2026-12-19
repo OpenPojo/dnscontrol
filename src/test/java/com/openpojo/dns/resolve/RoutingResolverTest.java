@@ -236,9 +236,33 @@ class RoutingResolverTest {
     RoutingTable tableWrittenBefore110 = name -> null;
     routingResolver.setRoutingTable(tableWrittenBefore110);
 
-    routingResolver.setTimeout(Duration.ofMillis(1500));
+    List<LogRecord> logs = capturingLogsOf(RoutingResolver.class, () -> routingResolver.setTimeout(Duration.ofMillis(1500)));
 
     assertThat(defaultResolver.getTimeout(), is(Duration.ofMillis(1500)));
+    assertThat(logs, hasSize(1));
+    assertThat(logs.get(0).getLevel(), is(Level.WARNING));
+    assertThat(logs.get(0).getMessage(), containsString("lists no resolvers"));
+  }
+
+  @Test
+  void shouldNotWarnAboutATableThatListsItsResolversButHasNoRoutes() {
+    RoutingResolver routingResolver = new RoutingResolver(new ExtendedResolver(List.of()));
+    routingResolver.setTimeout(Duration.ofMillis(1500));
+
+    List<LogRecord> logs = capturingLogsOf(RoutingResolver.class,
+        () -> routingResolver.setRoutingTable(RoutingTableBuilder.create().build()));
+
+    assertThat(logs, empty());
+  }
+
+  @Test
+  void shouldNotWarnWhenNoTimeoutIsSetOnATableThatListsNoResolvers() {
+    RoutingResolver routingResolver = new RoutingResolver(new ExtendedResolver(List.of()));
+    RoutingTable tableWrittenBefore110 = name -> null;
+
+    List<LogRecord> logs = capturingLogsOf(RoutingResolver.class, () -> routingResolver.setRoutingTable(tableWrittenBefore110));
+
+    assertThat(logs, empty());
   }
 
   @Test
