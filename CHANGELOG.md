@@ -18,9 +18,10 @@
   that is not positive or is longer than an hour, is rejected.
 - A route's servers share its timeout: each gets an equal part per try, at least 1 s and at most 5 s, and keeps
   dnsjava's 3 tries. A silent server therefore leaves the next one a turn whenever the timeout is longer than a second
-  (at a second or less, the first server gets all of it); a timeout longer than 15 s per server is not all used. With the default 10 s, a route of three or more servers now gives each less than
-  5 s (3.3 s for three), so the last one is reached too.
-- `DnsControl.uninstall()` forgets the timeout.
+  (at a second or less, the first server gets all of it); a timeout longer than 15 s per server is not all used. With
+  the default 10 s, a route of three or more servers now gives each less than 5 s (3.3 s for three), so the last one
+  is reached too.
+- `DnsControl.uninstall()` forgets the timeout, and so does an `install()` that fails.
 - `NoOpResolver` (a suppressed route) accepts a timeout and ignores it.
 
 ## 1.0.2
