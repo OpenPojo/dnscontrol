@@ -41,6 +41,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.xbill.DNS.ARecord;
 import org.xbill.DNS.DClass;
+import org.xbill.DNS.ExtendedResolver;
 import org.xbill.DNS.Lookup;
 import org.xbill.DNS.Name;
 import org.xbill.DNS.Record;
@@ -114,6 +115,20 @@ class DnsControlInstallTest {
     RoutingResolver routingResolver = (RoutingResolver) Lookup.getDefaultResolver();
     assertThat(routingResolver.getTimeout(), is(Duration.ofMillis(1500)));
     assertThat(routingResolver.getRoutingTable().getResolverFor("host.a.test.").getTimeout(), is(Duration.ofMillis(1500)));
+  }
+
+  @Test
+  void shouldNotCarryAConfiguredTimeoutIntoTheNextInstall() {
+    System.setProperty(DnsControl.TIMEOUT_MS, "1500");
+    DnsControl.install();
+    DnsControl.uninstall();
+    System.clearProperty(DnsControl.TIMEOUT_MS);
+
+    DnsControl.install();
+
+    RoutingResolver routingResolver = (RoutingResolver) Lookup.getDefaultResolver();
+    assertThat(routingResolver.getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
+    assertThat(routingResolver.getRoutingTable().getResolverFor("host.a.test.").getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
   }
 
   @ParameterizedTest

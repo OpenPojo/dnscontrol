@@ -74,7 +74,10 @@ public class DnsControl {
     return control;
   }
 
-  /** Undoes {@link #install()}: dnsjava gets back the default resolver and hosts file parser it had before. */
+  /**
+   * Undoes {@link #install()}: dnsjava gets back the default resolver and hosts file parser it had before, and the
+   * timeout returns to dnsjava's default so the next install starts from its own configuration.
+   */
   public static void uninstall() {
     getInstance().uninstallFromDnsjava();
   }
@@ -111,6 +114,7 @@ public class DnsControl {
       hostsFileWatcher.close();
     Lookup.setDefaultResolver(resolverBeforeInstall);
     Lookup.setDefaultHostsFileParser(hostsFileParserBeforeInstall);
+    routingResolver.setTimeout(ExtendedResolver.DEFAULT_TIMEOUT);
     installed = false;
   }
 
