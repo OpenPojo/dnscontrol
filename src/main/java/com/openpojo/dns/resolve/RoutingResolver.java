@@ -111,7 +111,8 @@ public class RoutingResolver extends UnimplementedResolver {
 
   /**
    * dnsjava's timeout fields are not volatile, and send() takes no lock; every lookup starts by reading the table, so
-   * writing it again makes the new timeouts visible to lookups that start afterwards.
+   * writing it again makes the new timeouts visible to the first try of lookups that start afterwards. dnsjava moves on
+   * to the next server from a callback on its own thread, which may still use the old share for that one lookup.
    */
   private void publishTimeoutChange() {
     safeAccessRoutingTable.set(safeAccessRoutingTable.get());

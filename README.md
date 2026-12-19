@@ -75,7 +75,8 @@ turn: each server gets an equal part per try, at least 1 s and at most 5 s, and 
 times. Two servers with a 3 s timeout get 1.5 s each; three with a 1 s timeout get 1 s each, so only the first is
 asked. A server that does not answer is given up on after 15 s whatever the timeout, so on a one-server route a
 timeout above 15 s makes no difference. A `RoutingTable` you write yourself gets the timeout only if it overrides
-`resolvers()`; if it does not, a warning says so.
+`resolvers()`; if it does not, a warning says so. Its resolvers' own timeouts are replaced, and `clearTimeout()` (or
+`uninstall()`) puts them back to dnsjava's defaults, not to what they were before.
 
 `InetAddress.getByName` asks for IPv4 and IPv6 addresses one after the other, so a name on a route that does not
 answer can take twice the timeout, and longer when a search domain adds more names to try.
