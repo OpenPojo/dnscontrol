@@ -25,6 +25,7 @@ import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 
@@ -32,6 +33,7 @@ import com.openpojo.dns.cache.JdkAddressCache;
 import com.openpojo.dns.config.DnsConfigReader;
 import com.openpojo.dns.resolve.RoutingResolver;
 import com.openpojo.dns.routing.RoutingTable;
+import com.openpojo.dns.routing.impl.OptimizedRoutingTable;
 import com.openpojo.dns.service.initialize.Initializer;
 import com.openpojo.dns.testing.FakeDnsServer;
 import org.junit.jupiter.api.AfterEach;
@@ -129,6 +131,19 @@ class DnsControlInstallTest {
     RoutingResolver routingResolver = (RoutingResolver) Lookup.getDefaultResolver();
     assertThat(routingResolver.getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
     assertThat(routingResolver.getRoutingTable().getResolverFor("host.a.test.").getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
+  }
+
+  @Test
+  void shouldLeaveACustomTablesOwnTimeoutsAloneAfterAnUninstallAndInstall() {
+    DnsControl.install();
+    DnsControl.uninstall();
+    DnsControl control = DnsControl.install();
+    ExtendedResolver tunedRoute = new ExtendedResolver(List.of());
+    tunedRoute.setTimeout(Duration.ofSeconds(7));
+
+    control.setRoutingTable(new OptimizedRoutingTable(Map.of("a.test.", tunedRoute)));
+
+    assertThat(tunedRoute.getTimeout(), is(Duration.ofSeconds(7)));
   }
 
   @ParameterizedTest

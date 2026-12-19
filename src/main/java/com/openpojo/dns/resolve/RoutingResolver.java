@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.openpojo.dns.routing.RoutingTable;
+import org.xbill.DNS.ExtendedResolver;
 import org.xbill.DNS.Message;
 import org.xbill.DNS.Name;
 import org.xbill.DNS.Resolver;
@@ -65,6 +66,17 @@ public class RoutingResolver extends UnimplementedResolver {
     configuredTimeout = timeout;
     applyQueryTimeout(defaultSystemResolver, timeout);
     applyTimeout(safeAccessRoutingTable.get(), timeout);
+  }
+
+  /**
+   * Forgets a timeout set through {@link #setTimeout(Duration)}. The default route, and the routes that got that
+   * timeout, go back to dnsjava's 10 s; a routing table set afterwards keeps whatever timeouts it was built with.
+   */
+  public synchronized void clearTimeout() {
+    if (configuredTimeout != null)
+      applyTimeout(safeAccessRoutingTable.get(), ExtendedResolver.DEFAULT_TIMEOUT);
+    configuredTimeout = null;
+    applyQueryTimeout(defaultSystemResolver, ExtendedResolver.DEFAULT_TIMEOUT);
   }
 
   @Override

@@ -66,7 +66,7 @@ class RoutingResolverTest {
   private static final Name ROUTED_HOST = name("host." + ROUTED_DOMAIN);
   private static final Name OTHER_HOST = name("host.other.test.");
 
-  private final List<String> implementedMethods = Arrays.asList("setRoutingTable", "getRoutingTable", "send", "setTimeout", "getTimeout");
+  private final List<String> implementedMethods = Arrays.asList("setRoutingTable", "getRoutingTable", "send", "setTimeout", "getTimeout", "clearTimeout");
 
   private FakeDnsServer defaultServer;
   private FakeDnsServer routedServer;
@@ -308,6 +308,47 @@ class RoutingResolverTest {
     routingResolver.setTimeout(Duration.ofHours(1));
 
     assertThat(defaultResolver.getTimeout(), is(Duration.ofHours(1)));
+  }
+
+  @Test
+  void shouldLeaveATableSetAfterTheTimeoutIsClearedWithItsOwnTimeouts() {
+    ExtendedResolver defaultResolver = new ExtendedResolver(List.of());
+    ExtendedResolver tunedRoute = new ExtendedResolver(List.of());
+    tunedRoute.setTimeout(Duration.ofSeconds(7));
+    RoutingResolver routingResolver = new RoutingResolver(defaultResolver);
+    routingResolver.setTimeout(Duration.ofMillis(1500));
+
+    routingResolver.clearTimeout();
+    routingResolver.setRoutingTable(new OptimizedRoutingTable(Map.of(ROUTED_DOMAIN, tunedRoute)));
+
+    assertThat(defaultResolver.getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
+    assertThat(tunedRoute.getTimeout(), is(Duration.ofSeconds(7)));
+  }
+
+  @Test
+  void shouldReturnRoutesThatGotTheTimeoutToTheDefaultWhenItIsCleared() throws Exception {
+    ExtendedResolver routeResolver = ResolverFactory.extendedResolverFor(List.of("192.0.2.3", "192.0.2.4"));
+    RoutingResolver routingResolver = new RoutingResolver(new ExtendedResolver(List.of()));
+    routingResolver.setRoutingTable(new OptimizedRoutingTable(Map.of(ROUTED_DOMAIN, routeResolver)));
+    routingResolver.setTimeout(Duration.ofMillis(1500));
+
+    routingResolver.clearTimeout();
+
+    assertThat(routeResolver.getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
+    for (Resolver server : routeResolver.getResolvers())
+      assertThat(server.getTimeout(), is(ExtendedResolver.DEFAULT_RESOLVER_TIMEOUT));
+  }
+
+  @Test
+  void shouldLeaveTheRoutingTableAloneWhenNoTimeoutWasSet() {
+    ExtendedResolver tunedRoute = new ExtendedResolver(List.of());
+    tunedRoute.setTimeout(Duration.ofSeconds(7));
+    RoutingResolver routingResolver = new RoutingResolver(new ExtendedResolver(List.of()));
+    routingResolver.setRoutingTable(new OptimizedRoutingTable(Map.of(ROUTED_DOMAIN, tunedRoute)));
+
+    routingResolver.clearTimeout();
+
+    assertThat(tunedRoute.getTimeout(), is(Duration.ofSeconds(7)));
   }
 
   @Test

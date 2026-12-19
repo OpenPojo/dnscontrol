@@ -114,7 +114,7 @@ public class DnsControl {
       hostsFileWatcher.close();
     Lookup.setDefaultResolver(resolverBeforeInstall);
     Lookup.setDefaultHostsFileParser(hostsFileParserBeforeInstall);
-    routingResolver.setTimeout(ExtendedResolver.DEFAULT_TIMEOUT);
+    routingResolver.clearTimeout();
     installed = false;
   }
 
