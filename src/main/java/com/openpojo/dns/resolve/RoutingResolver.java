@@ -22,9 +22,9 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import com.openpojo.dns.exception.RoutingException;
 import com.openpojo.dns.routing.RoutingTable;
 import org.xbill.DNS.ExtendedResolver;
 import org.xbill.DNS.Message;
@@ -66,8 +66,8 @@ public class RoutingResolver extends UnimplementedResolver {
       throw new IllegalArgumentException("timeout must be positive, was " + timeout);
     if (timeout.compareTo(MAX_TIMEOUT) > 0)
       throw new IllegalArgumentException("timeout must be at most " + MAX_TIMEOUT + ", was " + timeout);
-    configuredTimeout = timeout;
     applyQueryTimeout(defaultSystemResolver, timeout);
+    configuredTimeout = timeout;
     applyTimeout(safeAccessRoutingTable.get(), timeout);
     publishTimeoutChange();
   }
@@ -101,9 +101,9 @@ public class RoutingResolver extends UnimplementedResolver {
     for (Resolver resolver : routingTable.resolvers()) {
       try {
         applyQueryTimeout(resolver, timeout);
-      } catch (RoutingException e) {
-        LOGGER.warning("Route resolver [" + resolver.getClass().getName() + "] does not take a timeout ("
-            + e.getMessage() + "); it keeps its own");
+      } catch (RuntimeException e) {
+        LOGGER.log(Level.WARNING, "Route resolver [" + resolver.getClass().getName()
+            + "] does not take a timeout; it keeps its own", e);
       }
     }
   }

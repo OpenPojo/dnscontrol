@@ -406,6 +406,41 @@ class RoutingResolverTest {
   }
 
   @Test
+  void shouldGiveTheTimeoutToTheOtherRoutesWhenARouteRefusesItWithAnyRuntimeException() {
+    ExtendedResolver routeResolver = new ExtendedResolver(List.of());
+    RoutingResolver routingResolver = new RoutingResolver(new ExtendedResolver(List.of()));
+    routingResolver.setRoutingTable(
+        new OptimizedRoutingTable(Map.of(ROUTED_DOMAIN, refusingTimeouts(), "b.test.", routeResolver)));
+
+    List<LogRecord> logs = capturingLogsOf(RoutingResolver.class, () -> routingResolver.setTimeout(Duration.ofMillis(1500)));
+
+    assertThat(routeResolver.getTimeout(), is(Duration.ofMillis(1500)));
+    assertThat(logs, hasSize(1));
+    assertThat(logs.get(0).getThrown(), instanceOf(UnsupportedOperationException.class));
+  }
+
+  @Test
+  void shouldNotKeepATimeoutTheDefaultRouteRefused() {
+    RoutingResolver routingResolver = new RoutingResolver(refusingTimeouts());
+    assertThrows(UnsupportedOperationException.class, () -> routingResolver.setTimeout(Duration.ofMillis(1500)));
+    ExtendedResolver tunedRoute = new ExtendedResolver(List.of());
+    tunedRoute.setTimeout(Duration.ofSeconds(7));
+
+    routingResolver.setRoutingTable(new OptimizedRoutingTable(Map.of(ROUTED_DOMAIN, tunedRoute)));
+
+    assertThat(tunedRoute.getTimeout(), is(Duration.ofSeconds(7)));
+  }
+
+  private static Resolver refusingTimeouts() {
+    return new UnimplementedResolver() {
+      @Override
+      public void setTimeout(Duration timeout) {
+        throw new UnsupportedOperationException("this resolver has a fixed timeout");
+      }
+    };
+  }
+
+  @Test
   void shouldStillSetARoutingTableWithARouteThatCannotTakeTheTimeout() {
     RoutingResolver routingResolver = new RoutingResolver(new ExtendedResolver(List.of()));
     routingResolver.setTimeout(Duration.ofMillis(1500));
