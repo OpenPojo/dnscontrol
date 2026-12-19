@@ -86,8 +86,9 @@ public class RoutingResolver extends UnimplementedResolver {
     publishTimeoutChange();
   }
 
+  /** Synchronized like the setters, so another thread sees the timeout they last set. */
   @Override
-  public Duration getTimeout() {
+  public synchronized Duration getTimeout() {
     return defaultSystemResolver.getTimeout();
   }
 
