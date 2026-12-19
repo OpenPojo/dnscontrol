@@ -24,6 +24,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
@@ -158,6 +159,40 @@ class DnsControlInstallTest {
     assertThat(Lookup.getDefaultResolver(), sameInstance(resolverBefore));
     assertThat(Lookup.getDefaultHostsFileParser(), sameInstance(hostsFileParserBefore));
     assertThat(DnsControl.getInstance().isRoutingResolverRegistered(), is(false));
+  }
+
+  @Test
+  void shouldFailInstallWithoutAMisleadingWarningWhenATableSetBeforehandCannotListItsResolvers() {
+    RoutingTable broken = new RoutingTable() {
+      @Override
+      public Resolver getResolverFor(String name) {
+        return null;
+      }
+
+      @Override
+      public Collection<Resolver> resolvers() {
+        throw new IllegalArgumentException("broken table");
+      }
+    };
+    DnsControl.getInstance().setRoutingTable(broken);
+    DnsControl.getInstance().unRegisterRoutingResolver();
+    System.setProperty(DnsControl.TIMEOUT_MS, "1500");
+    Resolver resolverBefore = Lookup.getDefaultResolver();
+
+    List<LogRecord> logs = capturingLogsOf(DnsControl.class,
+        () -> assertThrows(IllegalArgumentException.class, DnsControl::install));
+
+    assertThat(logs, empty());
+    assertThat(Lookup.getDefaultResolver(), sameInstance(resolverBefore));
+  }
+
+  @Test
+  void shouldAcceptAConfiguredTimeoutOfExactlyAnHour() {
+    System.setProperty(DnsControl.TIMEOUT_MS, "3600000");
+
+    DnsControl.install();
+
+    assertThat(Lookup.getDefaultResolver().getTimeout(), is(Duration.ofHours(1)));
   }
 
   @Test

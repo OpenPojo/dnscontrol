@@ -21,6 +21,7 @@ package com.openpojo.dns;
 import java.net.UnknownHostException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 
@@ -97,8 +98,8 @@ public class DnsControl {
     hostsFileParserBeforeInstall = Lookup.getDefaultHostsFileParser();
 
     new DefaultDomain().init();
-    applyConfiguredTimeout();
     try {
+      configuredTimeout().ifPresent(routingResolver::setTimeout);
       RoutingTableBuilder builder = RoutingTableBuilder.create().with(DnsConfigReaderFactory.getDnsConfigFileReader());
       if (!builder.getDestinationMap().isEmpty())
         setRoutingTable(builder.build());
@@ -133,17 +134,28 @@ public class DnsControl {
   /** How long, in milliseconds, a lookup waits on its route before giving up; dnsjava's own default (10 s) when unset. */
   public static final String TIMEOUT_MS = "dnscontrol.timeout.ms";
 
-  private void applyConfiguredTimeout() {
+  /** The timeout {@link #TIMEOUT_MS} asks for; empty when it is unset, or not a whole number from 1 ms to an hour. */
+  private static Optional<Duration> configuredTimeout() {
     String timeoutMs = System.getProperty(TIMEOUT_MS);
     if (timeoutMs == null)
-      return;
-    try {
-      routingResolver.setTimeout(Duration.ofMillis(Long.parseLong(timeoutMs.strip())));
-    } catch (IllegalArgumentException e) {
+      return Optional.empty();
+    Optional<Duration> timeout = wholeNumber(timeoutMs.strip())
+        .map(Duration::ofMillis)
+        .filter(millis -> millis.isPositive() && millis.compareTo(RoutingResolver.MAX_TIMEOUT) <= 0);
+    if (timeout.isEmpty())
       LOGGER.warning("Ignoring " + TIMEOUT_MS + "=[" + timeoutMs + "]: not a whole number of milliseconds from 1 to "
-          + RoutingResolver.MAX_TIMEOUT.toMillis() + "; lookups keep dnsjava's default timeout");
+          + RoutingResolver.MAX_TIMEOUT.toMillis() + "; lookups keep their current timeout");
+    return timeout;
+  }
+
+  private static Optional<Long> wholeNumber(String text) {
+    try {
+      return Optional.of(Long.parseLong(text));
+    } catch (NumberFormatException e) {
+      return Optional.empty();
     }
   }
+
 
   /** The JDK's own property for an alternate hosts file; honoured here because dnsjava only knows the system one. */
   public static final String JDK_NET_HOSTS_FILE = "jdk.net.hosts.file";
