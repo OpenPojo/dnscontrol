@@ -8,15 +8,17 @@
   whole number of milliseconds from 1 to 3600000 is ignored with a warning.
 - `RoutingResolver.clearTimeout()` forgets a timeout set with `setTimeout`; it does nothing if none was set.
 - `RoutingTable.resolvers()` lists the resolvers a table routes to. It has a default (none), so tables written for
-  1.0.x still compile, but their routes keep dnsjava's timeout until they override it.
+  1.0.x still compile, but their routes keep dnsjava's timeout until they override it; a warning says so when a timeout
+  is set. A route whose resolver does not take a timeout keeps its own, with a warning, and the other routes still get
+  it.
 
 ### Changed
 - `RoutingResolver.setTimeout(...)` applies the timeout to the default route and every routed one, including routing
   tables set later, instead of throwing "Operation not supported". `getTimeout()` reports it. A null timeout, or one
   that is not positive or is longer than an hour, is rejected.
 - A route's servers share its timeout: each gets an equal part per try, at least 1 s and at most 5 s, and keeps
-  dnsjava's 3 tries. A silent server therefore leaves the next one a turn however short the timeout; a timeout longer
-  than 15 s per server is not all used. With the default 10 s, a route of three or more servers now gives each less than
+  dnsjava's 3 tries. A silent server therefore leaves the next one a turn whenever the timeout is longer than a second
+  (at a second or less, the first server gets all of it); a timeout longer than 15 s per server is not all used. With the default 10 s, a route of three or more servers now gives each less than
   5 s (3.3 s for three), so the last one is reached too.
 - `DnsControl.uninstall()` forgets the timeout.
 - `NoOpResolver` (a suppressed route) accepts a timeout and ignores it.
