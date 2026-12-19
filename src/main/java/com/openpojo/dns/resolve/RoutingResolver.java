@@ -69,6 +69,7 @@ public class RoutingResolver extends UnimplementedResolver {
     configuredTimeout = timeout;
     applyQueryTimeout(defaultSystemResolver, timeout);
     applyTimeout(safeAccessRoutingTable.get(), timeout);
+    publishTimeoutChange();
   }
 
   /**
@@ -82,6 +83,7 @@ public class RoutingResolver extends UnimplementedResolver {
     configuredTimeout = null;
     applyQueryTimeout(defaultSystemResolver, ExtendedResolver.DEFAULT_TIMEOUT);
     applyTimeout(safeAccessRoutingTable.get(), ExtendedResolver.DEFAULT_TIMEOUT);
+    publishTimeoutChange();
   }
 
   @Override
@@ -104,6 +106,14 @@ public class RoutingResolver extends UnimplementedResolver {
             + e.getMessage() + "); it keeps its own");
       }
     }
+  }
+
+  /**
+   * dnsjava's timeout fields are not volatile, and send() takes no lock; every lookup starts by reading the table, so
+   * writing it again makes the new timeouts visible to lookups that start afterwards.
+   */
+  private void publishTimeoutChange() {
+    safeAccessRoutingTable.set(safeAccessRoutingTable.get());
   }
 
   /** Whether the table still has the default {@link RoutingTable#resolvers()}, as tables written for 1.0.x do. */
