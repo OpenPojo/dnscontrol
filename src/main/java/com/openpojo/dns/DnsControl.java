@@ -132,7 +132,7 @@ public class DnsControl {
     if (timeoutMs == null)
       return;
     try {
-      routingResolver.setTimeout(Duration.ofMillis(Long.parseLong(timeoutMs)));
+      routingResolver.setTimeout(Duration.ofMillis(Long.parseLong(timeoutMs.strip())));
     } catch (IllegalArgumentException e) {
       LOGGER.warning("Ignoring " + TIMEOUT_MS + "=[" + timeoutMs + "]: not a whole number of milliseconds from 1 to "
           + RoutingResolver.MAX_TIMEOUT.toMillis() + "; lookups keep dnsjava's default timeout");

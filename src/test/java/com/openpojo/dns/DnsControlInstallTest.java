@@ -123,6 +123,15 @@ class DnsControlInstallTest {
   }
 
   @Test
+  void shouldAcceptAConfiguredTimeoutWithSpacesAroundIt() {
+    System.setProperty(DnsControl.TIMEOUT_MS, " 1500 ");
+
+    DnsControl.install();
+
+    assertThat(Lookup.getDefaultResolver().getTimeout(), is(Duration.ofMillis(1500)));
+  }
+
+  @Test
   void shouldNotCarryAConfiguredTimeoutIntoTheNextInstall() {
     System.setProperty(DnsControl.TIMEOUT_MS, "1500");
     DnsControl.install();
