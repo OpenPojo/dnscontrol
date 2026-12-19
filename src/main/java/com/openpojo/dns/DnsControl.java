@@ -141,7 +141,7 @@ public class DnsControl {
       return Optional.empty();
     Optional<Duration> timeout = wholeNumber(timeoutMs.strip())
         .map(Duration::ofMillis)
-        .filter(millis -> millis.isPositive() && millis.compareTo(RoutingResolver.MAX_TIMEOUT) <= 0);
+        .filter(RoutingResolver::isAcceptedTimeout);
     if (timeout.isEmpty())
       LOGGER.warning("Ignoring " + TIMEOUT_MS + "=[" + timeoutMs + "]: not a whole number of milliseconds from 1 to "
           + RoutingResolver.MAX_TIMEOUT.toMillis() + "; lookups keep their current timeout");

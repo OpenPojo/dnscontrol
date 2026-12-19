@@ -43,6 +43,11 @@ public class RoutingResolver extends UnimplementedResolver {
   /** The longest timeout accepted; dnsjava works out deadlines in nanoseconds, which overflow far above this. */
   public static final Duration MAX_TIMEOUT = Duration.ofHours(1);
 
+  /** Whether {@link #setTimeout(Duration)} takes this timeout: more than zero and at most {@link #MAX_TIMEOUT}. */
+  public static boolean isAcceptedTimeout(Duration timeout) {
+    return timeout.isPositive() && timeout.compareTo(MAX_TIMEOUT) <= 0;
+  }
+
   private final AtomicReference<RoutingTable> safeAccessRoutingTable = new AtomicReference<>();
   /** Guarded by this; set and applied together with the routing table so neither call can miss the other. */
   private Duration configuredTimeout;
@@ -68,10 +73,8 @@ public class RoutingResolver extends UnimplementedResolver {
   @Override
   public synchronized void setTimeout(Duration timeout) {
     Objects.requireNonNull(timeout, "timeout");
-    if (timeout.isNegative() || timeout.isZero())
-      throw new IllegalArgumentException("timeout must be positive, was " + timeout);
-    if (timeout.compareTo(MAX_TIMEOUT) > 0)
-      throw new IllegalArgumentException("timeout must be at most " + MAX_TIMEOUT + ", was " + timeout);
+    if (!isAcceptedTimeout(timeout))
+      throw new IllegalArgumentException("timeout must be positive and at most " + MAX_TIMEOUT + ", was " + timeout);
     RoutingTable routingTable = safeAccessRoutingTable.get();
     Collection<Resolver> routes = routesOf(routingTable);
     applyQueryTimeout(defaultSystemResolver, timeout);

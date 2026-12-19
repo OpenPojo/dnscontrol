@@ -72,7 +72,7 @@ class RoutingResolverTest {
   private static final Name ROUTED_HOST = name("host." + ROUTED_DOMAIN);
   private static final Name OTHER_HOST = name("host.other.test.");
 
-  private final List<String> implementedMethods = Arrays.asList("setRoutingTable", "getRoutingTable", "send", "setTimeout", "getTimeout", "clearTimeout");
+  private final List<String> implementedMethods = Arrays.asList("setRoutingTable", "getRoutingTable", "send", "setTimeout", "getTimeout", "clearTimeout", "isAcceptedTimeout");
 
   private FakeDnsServer defaultServer;
   private FakeDnsServer routedServer;
