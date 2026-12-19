@@ -21,9 +21,11 @@ package com.openpojo.dns.resolve;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 
@@ -253,6 +255,72 @@ class RoutingResolverTest {
         () -> routingResolver.setRoutingTable(RoutingTableBuilder.create().build()));
 
     assertThat(logs, empty());
+  }
+
+  @Test
+  void shouldNotWarnAboutATableThatListsNoResolversWhenTheTimeoutIsCleared() {
+    RoutingResolver routingResolver = new RoutingResolver(new ExtendedResolver(List.of()));
+    RoutingTable tableWrittenBefore110 = name -> null;
+    routingResolver.setRoutingTable(tableWrittenBefore110);
+    routingResolver.setTimeout(Duration.ofMillis(1500));
+
+    List<LogRecord> logs = capturingLogsOf(RoutingResolver.class, routingResolver::clearTimeout);
+
+    assertThat(logs, empty());
+  }
+
+  @Test
+  void shouldWarnAboutATableThatListsNoResolversWhenItIsSetAfterTheTimeout() {
+    RoutingResolver routingResolver = new RoutingResolver(new ExtendedResolver(List.of()));
+    routingResolver.setTimeout(Duration.ofMillis(1500));
+    RoutingTable tableWrittenBefore110 = name -> null;
+
+    List<LogRecord> logs = capturingLogsOf(RoutingResolver.class, () -> routingResolver.setRoutingTable(tableWrittenBefore110));
+
+    assertThat(logs, hasSize(1));
+    assertThat(logs.get(0).getMessage(), containsString("lists no resolvers"));
+  }
+
+  @Test
+  void shouldChangeNothingWhenTheRoutingTableCannotListItsResolvers() {
+    ExtendedResolver defaultResolver = new ExtendedResolver(List.of());
+    RoutingResolver routingResolver = new RoutingResolver(defaultResolver);
+    routingResolver.setRoutingTable(tableWhoseResolvers(() -> { throw new IllegalStateException("broken table"); }));
+
+    assertThrows(IllegalStateException.class, () -> routingResolver.setTimeout(Duration.ofMillis(1500)));
+
+    assertThat(defaultResolver.getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
+    ExtendedResolver tunedRoute = new ExtendedResolver(List.of());
+    tunedRoute.setTimeout(Duration.ofSeconds(7));
+    routingResolver.setRoutingTable(new OptimizedRoutingTable(Map.of(ROUTED_DOMAIN, tunedRoute)));
+    assertThat(tunedRoute.getTimeout(), is(Duration.ofSeconds(7)));
+  }
+
+  @Test
+  void shouldChangeNothingAndSayWhyWhenTheRoutingTableListsNull() {
+    ExtendedResolver defaultResolver = new ExtendedResolver(List.of());
+    RoutingResolver routingResolver = new RoutingResolver(defaultResolver);
+    routingResolver.setRoutingTable(tableWhoseResolvers(() -> null));
+
+    NullPointerException thrown = assertThrows(NullPointerException.class,
+        () -> routingResolver.setTimeout(Duration.ofMillis(1500)));
+
+    assertThat(thrown.getMessage(), containsString("resolvers()"));
+    assertThat(defaultResolver.getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
+  }
+
+  private static RoutingTable tableWhoseResolvers(Supplier<Collection<Resolver>> resolvers) {
+    return new RoutingTable() {
+      @Override
+      public Resolver getResolverFor(String name) {
+        return null;
+      }
+
+      @Override
+      public Collection<Resolver> resolvers() {
+        return resolvers.get();
+      }
+    };
   }
 
   @Test

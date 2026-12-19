@@ -20,6 +20,8 @@ package com.openpojo.dns.resolve;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
@@ -51,7 +53,11 @@ public class RoutingResolver extends UnimplementedResolver {
   }
 
   public synchronized void setRoutingTable(RoutingTable routingTable) {
-    applyTimeout(routingTable, configuredTimeout);
+    if (configuredTimeout != null) {
+      Collection<Resolver> routes = routesOf(routingTable);
+      warnIfTheTimeoutCannotReach(routingTable, configuredTimeout);
+      applyTimeout(routes, configuredTimeout);
+    }
     safeAccessRoutingTable.set(routingTable);
   }
 
@@ -66,9 +72,12 @@ public class RoutingResolver extends UnimplementedResolver {
       throw new IllegalArgumentException("timeout must be positive, was " + timeout);
     if (timeout.compareTo(MAX_TIMEOUT) > 0)
       throw new IllegalArgumentException("timeout must be at most " + MAX_TIMEOUT + ", was " + timeout);
+    RoutingTable routingTable = safeAccessRoutingTable.get();
+    Collection<Resolver> routes = routesOf(routingTable);
     applyQueryTimeout(defaultSystemResolver, timeout);
     configuredTimeout = timeout;
-    applyTimeout(safeAccessRoutingTable.get(), timeout);
+    warnIfTheTimeoutCannotReach(routingTable, timeout);
+    applyTimeout(routes, timeout);
     publishTimeoutChange();
   }
 
@@ -80,9 +89,10 @@ public class RoutingResolver extends UnimplementedResolver {
   public synchronized void clearTimeout() {
     if (configuredTimeout == null)
       return;
+    Collection<Resolver> routes = routesOf(safeAccessRoutingTable.get());
     configuredTimeout = null;
     applyQueryTimeout(defaultSystemResolver, ExtendedResolver.DEFAULT_TIMEOUT);
-    applyTimeout(safeAccessRoutingTable.get(), ExtendedResolver.DEFAULT_TIMEOUT);
+    applyTimeout(routes, ExtendedResolver.DEFAULT_TIMEOUT);
     publishTimeoutChange();
   }
 
@@ -92,14 +102,23 @@ public class RoutingResolver extends UnimplementedResolver {
     return defaultSystemResolver.getTimeout();
   }
 
-  /** Each route on its own: one that cannot take a timeout keeps its own and is logged, and the rest still get it. */
-  private static void applyTimeout(RoutingTable routingTable, Duration timeout) {
-    if (routingTable == null || timeout == null)
-      return;
-    if (listsNoResolvers(routingTable))
+  /** The table's resolvers, read before anything changes so that a table breaking its contract leaves all as it was. */
+  private static Collection<Resolver> routesOf(RoutingTable routingTable) {
+    if (routingTable == null)
+      return Collections.emptyList();
+    return Objects.requireNonNull(routingTable.resolvers(),
+        () -> routingTable.getClass().getName() + ".resolvers() returned null");
+  }
+
+  private static void warnIfTheTimeoutCannotReach(RoutingTable routingTable, Duration timeout) {
+    if (routingTable != null && listsNoResolvers(routingTable))
       LOGGER.warning("Routing table [" + routingTable.getClass().getName() + "] lists no resolvers; its routes keep "
           + "their own timeouts instead of " + timeout + " (override RoutingTable.resolvers() to change that)");
-    for (Resolver resolver : routingTable.resolvers()) {
+  }
+
+  /** Each route on its own: one that cannot take a timeout keeps its own and is logged, and the rest still get it. */
+  private static void applyTimeout(Collection<Resolver> routes, Duration timeout) {
+    for (Resolver resolver : routes) {
       try {
         applyQueryTimeout(resolver, timeout);
       } catch (RuntimeException e) {
