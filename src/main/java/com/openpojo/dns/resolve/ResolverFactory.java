@@ -22,7 +22,6 @@ import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 
 import org.xbill.DNS.ExtendedResolver;
@@ -71,9 +70,9 @@ public final class ResolverFactory {
 
   /** An equal part of the timeout, but at least a second (or the whole timeout, if shorter) and at most 5 s. */
   private static Duration serverShare(Duration timeout, int servers) {
-    Duration floor = Collections.min(List.of(MIN_SERVER_SHARE, timeout));
-    Duration equalShare = Collections.min(List.of(timeout.dividedBy(servers), ExtendedResolver.DEFAULT_RESOLVER_TIMEOUT));
-    return Collections.max(List.of(floor, equalShare));
+    long floor = Math.min(MIN_SERVER_SHARE.toNanos(), timeout.toNanos());
+    long equalShare = Math.min(timeout.toNanos() / servers, ExtendedResolver.DEFAULT_RESOLVER_TIMEOUT.toNanos());
+    return Duration.ofNanos(Math.max(floor, equalShare));
   }
 
   private ResolverFactory() { }
