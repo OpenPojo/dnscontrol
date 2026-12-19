@@ -37,8 +37,6 @@ import static com.openpojo.dns.config.utils.ServerAddressParser.parse;
 public final class ResolverFactory {
   /** The least a server is given, so a primary that is slow but answering is not cut off for a shorter share. */
   static final Duration MIN_SERVER_SHARE = Duration.ofSeconds(1);
-  /** dnsjava's own default; more are given when that many tries of every server would end before the timeout. */
-  static final int DNSJAVA_TRIES_PER_SERVER = 3;
 
   /**
    * One resolver per server, sharing the default 10 s query timeout as {@link #applyQueryTimeout} does: each server
@@ -58,6 +56,8 @@ public final class ResolverFactory {
    * Sets how long a lookup on {@code resolver} may take. For an {@link ExtendedResolver} that time is shared out
    * between its servers, so a server that never answers leaves the next one a turn; each gets at least a second (a
    * short timeout may then reach only the first servers) and at most {@link ExtendedResolver#DEFAULT_RESOLVER_TIMEOUT}.
+   * The number of tries is left alone: dnsjava's 3 per server, so a timeout longer than 15 s per server is not all used,
+   * and a server that refuses at once is not asked again and again.
    */
   static void applyQueryTimeout(Resolver resolver, Duration timeout) {
     resolver.setTimeout(timeout);
@@ -66,8 +66,6 @@ public final class ResolverFactory {
       Duration share = serverShare(timeout, servers.length);
       for (Resolver server : servers)
         server.setTimeout(share);
-      long roundsToFillTheTimeout = Math.ceilDiv(timeout.toNanos(), share.toNanos() * servers.length);
-      extendedResolver.setRetries((int) Math.max(DNSJAVA_TRIES_PER_SERVER, roundsToFillTheTimeout));
     }
   }
 
