@@ -106,8 +106,7 @@ public class DnsControl {
       hostsFileWatcher = installHostsFile();
       JdkAddressCache.forThisJvm().warnIfAtDefault();
     } catch (RuntimeException e) {
-      // Not installed, so uninstall() will not run: forget the timeout here, or the next install would inherit it.
-      routingResolver.clearTimeout();
+      restoreDnsjava();
       throw e;
     }
     installed = true;
@@ -116,12 +115,19 @@ public class DnsControl {
   private synchronized void uninstallFromDnsjava() {
     if (!installed)
       return;
-    if (hostsFileWatcher != null)
+    restoreDnsjava();
+    installed = false;
+  }
+
+  /** Puts dnsjava back as install() found it; run by uninstall() and by an install() that fails part way. */
+  private void restoreDnsjava() {
+    if (hostsFileWatcher != null) {
       hostsFileWatcher.close();
+      hostsFileWatcher = null;
+    }
     Lookup.setDefaultResolver(resolverBeforeInstall);
     Lookup.setDefaultHostsFileParser(hostsFileParserBeforeInstall);
     routingResolver.clearTimeout();
-    installed = false;
   }
 
   /** How long, in milliseconds, a lookup waits on its route before giving up; dnsjava's own default (10 s) when unset. */

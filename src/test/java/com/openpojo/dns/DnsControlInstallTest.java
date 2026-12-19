@@ -146,6 +146,21 @@ class DnsControlInstallTest {
   }
 
   @Test
+  void shouldLeaveDnsjavaAsItWasWhenInstallFailsAfterRegisteringTheRoutingResolver() throws Exception {
+    hostsFileWith("10.0.0.5 server50.a.test");
+    System.setProperty(DnsControl.DNSJAVA_HOSTS_FILE_CHECK_INTERVAL, "5s");
+    System.setProperty(DnsControl.TIMEOUT_MS, "1500");
+    Resolver resolverBefore = Lookup.getDefaultResolver();
+    HostsFileParser hostsFileParserBefore = Lookup.getDefaultHostsFileParser();
+
+    assertThrows(NumberFormatException.class, DnsControl::install);
+
+    assertThat(Lookup.getDefaultResolver(), sameInstance(resolverBefore));
+    assertThat(Lookup.getDefaultHostsFileParser(), sameInstance(hostsFileParserBefore));
+    assertThat(DnsControl.getInstance().isRoutingResolverRegistered(), is(false));
+  }
+
+  @Test
   void shouldNotCarryATimeoutFromAFailedInstallIntoTheNextInstall() throws Exception {
     Path goodConfig = Path.of(System.getProperty(DnsConfigReader.CONFIG_FILE_ENV_VARIABLE));
     Path badConfig = Files.createTempFile("dnscontrol", ".conf");
