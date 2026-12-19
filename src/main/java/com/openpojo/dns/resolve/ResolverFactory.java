@@ -35,6 +35,8 @@ import static com.openpojo.dns.config.utils.ServerAddressParser.parse;
  * Builds the dnsjava resolver for a list of configured servers, honouring an explicit port on each entry.
  */
 public final class ResolverFactory {
+  /** The least a server is given, so a primary that is slow but answering is not cut off for a shorter share. */
+  static final Duration MIN_SERVER_SHARE = Duration.ofSeconds(1);
 
   /**
    * One resolver per server, sharing the default 10 s query timeout as {@link #applyQueryTimeout} does: each server
@@ -52,16 +54,24 @@ public final class ResolverFactory {
 
   /**
    * Sets how long a lookup on {@code resolver} may take. For an {@link ExtendedResolver} that time is shared out
-   * between its servers, so a server that never answers leaves the next one a turn, but no server waits longer than
-   * {@link ExtendedResolver#DEFAULT_RESOLVER_TIMEOUT}.
+   * between its servers, so a server that never answers leaves the next one a turn; each gets at least a second (a
+   * short timeout may then reach only the first servers) and at most {@link ExtendedResolver#DEFAULT_RESOLVER_TIMEOUT}.
    */
   static void applyQueryTimeout(Resolver resolver, Duration timeout) {
     resolver.setTimeout(timeout);
-    if (resolver instanceof ExtendedResolver extendedResolver) {
+    if (resolver instanceof ExtendedResolver extendedResolver && extendedResolver.getResolvers().length > 0) {
       Resolver[] servers = extendedResolver.getResolvers();
+      Duration share = serverShare(timeout, servers.length);
       for (Resolver server : servers)
-        server.setTimeout(Collections.min(List.of(timeout.dividedBy(servers.length), ExtendedResolver.DEFAULT_RESOLVER_TIMEOUT)));
+        server.setTimeout(share);
     }
+  }
+
+  /** An equal part of the timeout, but at least a second (or the whole timeout, if shorter) and at most 5 s. */
+  private static Duration serverShare(Duration timeout, int servers) {
+    Duration floor = Collections.min(List.of(MIN_SERVER_SHARE, timeout));
+    Duration equalShare = Collections.min(List.of(timeout.dividedBy(servers), ExtendedResolver.DEFAULT_RESOLVER_TIMEOUT));
+    return Collections.max(List.of(floor, equalShare));
   }
 
   private ResolverFactory() { }
