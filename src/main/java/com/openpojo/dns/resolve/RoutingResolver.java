@@ -20,6 +20,7 @@ package com.openpojo.dns.resolve;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.openpojo.dns.routing.RoutingTable;
@@ -50,6 +51,9 @@ public class RoutingResolver extends UnimplementedResolver {
 
   @Override
   public void setTimeout(Duration timeout) {
+    Objects.requireNonNull(timeout, "timeout");
+    if (timeout.isNegative() || timeout.isZero())
+      throw new IllegalArgumentException("timeout must be positive, was " + timeout);
     this.timeout.set(timeout);
     defaultSystemResolver.setTimeout(timeout);
     applyTimeout(safeAccessRoutingTable.get(), timeout);

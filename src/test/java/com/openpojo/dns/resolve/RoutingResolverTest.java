@@ -34,6 +34,8 @@ import com.openpojo.dns.testing.FakeDnsServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.xbill.DNS.ARecord;
 import org.xbill.DNS.DClass;
 import org.xbill.DNS.ExtendedResolver;
@@ -51,11 +53,13 @@ import static com.openpojo.dns.routing.RoutingTable.DOT;
 import static com.openpojo.dns.routing.utils.DomainUtils.toDnsDomain;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class RoutingResolverTest {
   private static final String ROUTED_DOMAIN = "a.test.";
@@ -231,6 +235,29 @@ class RoutingResolverTest {
     routingResolver.setTimeout(Duration.ofMillis(1500));
 
     assertThat(defaultResolver.getTimeout(), is(Duration.ofMillis(1500)));
+  }
+
+  @Test
+  void shouldRejectANullTimeoutAndKeepTheCurrentOne() {
+    ExtendedResolver defaultResolver = new ExtendedResolver(List.of());
+    RoutingResolver routingResolver = new RoutingResolver(defaultResolver);
+
+    assertThrows(NullPointerException.class, () -> routingResolver.setTimeout((Duration) null));
+
+    assertThat(defaultResolver.getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
+  }
+
+  @ParameterizedTest
+  @ValueSource(longs = { 0, -1 })
+  void shouldRejectATimeoutThatIsNotPositiveAndKeepTheCurrentOne(long millis) {
+    ExtendedResolver defaultResolver = new ExtendedResolver(List.of());
+    RoutingResolver routingResolver = new RoutingResolver(defaultResolver);
+
+    IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+        () -> routingResolver.setTimeout(Duration.ofMillis(millis)));
+
+    assertThat(thrown.getMessage(), containsString("positive"));
+    assertThat(defaultResolver.getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
   }
 
   @Test
