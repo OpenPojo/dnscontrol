@@ -21,7 +21,9 @@ package com.openpojo.dns;
 import java.net.UnknownHostException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Logger;
 
 import com.openpojo.dns.cache.JdkAddressCache;
 import com.openpojo.dns.config.DnsConfigReader;
@@ -45,6 +47,7 @@ import static com.openpojo.dns.routing.RoutingTable.DOT;
  * @author oshoukry
  */
 public class DnsControl {
+  private static final Logger LOGGER = Logger.getLogger(DnsControl.class.getName());
 
   private final RoutingResolver routingResolver;
   private final Resolver defaultResolver;
@@ -72,7 +75,10 @@ public class DnsControl {
     return control;
   }
 
-  /** Undoes {@link #install()}: dnsjava gets back the default resolver and hosts file parser it had before. */
+  /**
+   * Undoes {@link #install()}: dnsjava gets back the default resolver and hosts file parser it had before, and the
+   * timeout returns to dnsjava's default so the next install starts from its own configuration.
+   */
   public static void uninstall() {
     getInstance().uninstallFromDnsjava();
   }
@@ -92,23 +98,70 @@ public class DnsControl {
     hostsFileParserBeforeInstall = Lookup.getDefaultHostsFileParser();
 
     new DefaultDomain().init();
-    RoutingTableBuilder builder = RoutingTableBuilder.create().with(DnsConfigReaderFactory.getDnsConfigFileReader());
-    if (!builder.getDestinationMap().isEmpty())
-      setRoutingTable(builder.build());
-    registerRoutingResolver();
-    hostsFileWatcher = installHostsFile();
-    JdkAddressCache.forThisJvm().warnIfAtDefault();
+    try {
+      configuredTimeout().ifPresent(routingResolver::setTimeout);
+      RoutingTableBuilder builder = RoutingTableBuilder.create().with(DnsConfigReaderFactory.getDnsConfigFileReader());
+      if (!builder.getDestinationMap().isEmpty())
+        setRoutingTable(builder.build());
+      registerRoutingResolver();
+      hostsFileWatcher = installHostsFile();
+      JdkAddressCache.forThisJvm().warnIfAtDefault();
+    } catch (RuntimeException e) {
+      try {
+        restoreDnsjava();
+      } catch (RuntimeException alsoFailed) {
+        e.addSuppressed(alsoFailed);
+      }
+      throw e;
+    }
     installed = true;
   }
 
   private synchronized void uninstallFromDnsjava() {
     if (!installed)
       return;
-    if (hostsFileWatcher != null)
+    restoreDnsjava();
+    installed = false;
+  }
+
+  /**
+   * Undoes what install() changed in dnsjava: closes the hosts file watcher, puts back dnsjava's resolver and hosts file
+   * parser, and forgets the timeout. The search domain and the routing table are left as they are. Run by uninstall()
+   * and by an install() that fails part way.
+   */
+  private void restoreDnsjava() {
+    if (hostsFileWatcher != null) {
       hostsFileWatcher.close();
+      hostsFileWatcher = null;
+    }
     Lookup.setDefaultResolver(resolverBeforeInstall);
     Lookup.setDefaultHostsFileParser(hostsFileParserBeforeInstall);
-    installed = false;
+    routingResolver.clearTimeout();
+  }
+
+  /** How long, in milliseconds, a lookup waits on its route before giving up; dnsjava's own default (10 s) when unset. */
+  public static final String TIMEOUT_MS = "dnscontrol.timeout.ms";
+
+  /** The timeout {@link #TIMEOUT_MS} asks for; empty when it is unset, or not a whole number from 1 ms to an hour. */
+  private static Optional<Duration> configuredTimeout() {
+    String timeoutMs = System.getProperty(TIMEOUT_MS);
+    if (timeoutMs == null)
+      return Optional.empty();
+    Optional<Duration> timeout = wholeNumber(timeoutMs.strip())
+        .map(Duration::ofMillis)
+        .filter(RoutingResolver::isAcceptedTimeout);
+    if (timeout.isEmpty())
+      LOGGER.warning("Ignoring " + TIMEOUT_MS + "=[" + timeoutMs + "]: not a whole number of milliseconds from 1 to "
+          + RoutingResolver.MAX_TIMEOUT.toMillis() + "; lookups keep their current timeout");
+    return timeout;
+  }
+
+  private static Optional<Long> wholeNumber(String text) {
+    try {
+      return Optional.of(Long.parseLong(text));
+    } catch (NumberFormatException e) {
+      return Optional.empty();
+    }
   }
 
   /** The JDK's own property for an alternate hosts file; honoured here because dnsjava only knows the system one. */

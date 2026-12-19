@@ -17,7 +17,9 @@
  */
 package com.openpojo.dns.routing;
 
+import java.io.IOException;
 import java.net.InetAddress;
+import java.time.Duration;
 import java.util.List;
 
 import com.openpojo.dns.resolve.RoutingResolver;
@@ -37,10 +39,14 @@ import org.xbill.DNS.Type;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.lessThan;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * A route with two servers whose first is up but never answers: the lookup must still be answered by the second.
+ * A route with two servers whose first is up but never answers: the lookup must still be answered by the second, and
+ * a timeout set on the routing resolver bounds how long a silent route is waited on.
  * An integration test because it waits out a real per-server timeout (5 s), too slow to repeat under mutation testing.
  */
 class RouteFailoverIT {
@@ -76,5 +82,61 @@ class RouteFailoverIT {
     assertThat(answers.length, is(1));
     assertThat(((ARecord) answers[0]).getAddress(), is(InetAddress.getByName("10.0.0.7")));
     assertThat(silentServer.queries(), contains(Record.newRecord(HOST, Type.A, DClass.IN)));
+  }
+
+  @Test
+  void aTimeoutSetOnTheRoutingResolverBoundsTheWaitOnASilentRoute() throws Exception {
+    RoutingTable table = RoutingTableBuilder.create()
+        .with(".failover.test", List.of(silentServer.hostAndPort()))
+        .build();
+    RoutingResolver resolver = new RoutingResolver(new SimpleResolver(answeringServer.address()));
+    resolver.setRoutingTable(table);
+    resolver.setTimeout(Duration.ofSeconds(1));
+
+    long start = System.nanoTime();
+    assertThrows(IOException.class, () -> resolver.send(Message.newQuery(Record.newRecord(HOST, Type.A, DClass.IN))));
+    Duration waited = Duration.ofNanos(System.nanoTime() - start);
+
+    assertThat(silentServer.queries(), contains(Record.newRecord(HOST, Type.A, DClass.IN)));
+    assertThat(waited, greaterThanOrEqualTo(Duration.ofMillis(900)));
+    assertThat(waited, lessThan(Duration.ofSeconds(3)));
+  }
+
+  @Test
+  void aShortTimeoutStillLeavesTheNextServerATurn() throws Exception {
+    RoutingTable table = RoutingTableBuilder.create()
+        .with(".failover.test", List.of(silentServer.hostAndPort(), answeringServer.hostAndPort()))
+        .build();
+    RoutingResolver resolver = new RoutingResolver(new SimpleResolver(answeringServer.address()));
+    resolver.setRoutingTable(table);
+    resolver.setTimeout(Duration.ofSeconds(2));
+
+    long start = System.nanoTime();
+    Message response = resolver.send(Message.newQuery(Record.newRecord(HOST, Type.A, DClass.IN)));
+    Duration waited = Duration.ofNanos(System.nanoTime() - start);
+
+    assertThat(((ARecord) response.getSectionArray(Section.ANSWER)[0]).getAddress(), is(InetAddress.getByName("10.0.0.7")));
+    assertThat(silentServer.queries(), contains(Record.newRecord(HOST, Type.A, DClass.IN)));
+    assertThat(waited, lessThan(Duration.ofSeconds(2)));
+  }
+
+  @Test
+  void theTimeoutEndsTheLookupEvenPartWayThroughAServersTry() throws Exception {
+    try (FakeDnsServer secondSilentServer = FakeDnsServer.startSilent()) {
+      RoutingTable table = RoutingTableBuilder.create()
+          .with(".failover.test", List.of(silentServer.hostAndPort(), secondSilentServer.hostAndPort()))
+          .build();
+      RoutingResolver resolver = new RoutingResolver(new SimpleResolver(answeringServer.address()));
+      resolver.setRoutingTable(table);
+      resolver.setTimeout(Duration.ofMillis(1200));
+
+      long start = System.nanoTime();
+      assertThrows(IOException.class, () -> resolver.send(Message.newQuery(Record.newRecord(HOST, Type.A, DClass.IN))));
+      Duration waited = Duration.ofNanos(System.nanoTime() - start);
+
+      assertThat(secondSilentServer.queries(), contains(Record.newRecord(HOST, Type.A, DClass.IN)));
+      assertThat(waited, greaterThanOrEqualTo(Duration.ofMillis(1100)));
+      assertThat(waited, lessThan(Duration.ofMillis(1800)));
+    }
   }
 }

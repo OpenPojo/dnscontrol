@@ -19,7 +19,7 @@
 package com.openpojo.dns.resolve;
 
 import java.io.IOException;
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.List;
 
 import com.openpojo.dns.exception.ResolveException;
@@ -43,7 +43,7 @@ import static org.hamcrest.Matchers.notNullValue;
  * @author oshoukry
  */
 class NoOpResolverTest {
-  private List<String> implementedMethods = Collections.singletonList("send");
+  private List<String> implementedMethods = Arrays.asList("send", "setTimeout");
 
   @Test
   void whenSendCalledReturnEmptyMessage() throws IOException {

@@ -19,6 +19,7 @@
 package com.openpojo.dns.resolve;
 
 import java.net.UnknownHostException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -33,20 +34,45 @@ import static com.openpojo.dns.config.utils.ServerAddressParser.parse;
  * Builds the dnsjava resolver for a list of configured servers, honouring an explicit port on each entry.
  */
 public final class ResolverFactory {
+  /** The least a server is given, so a primary that is slow but answering is not cut off for a shorter share. */
+  static final Duration MIN_SERVER_SHARE = Duration.ofSeconds(1);
 
   /**
-   * Each server gives up after {@link ExtendedResolver#DEFAULT_RESOLVER_TIMEOUT}, well inside the query's own timeout,
-   * so a server that never answers leaves time for the next one. Without it every server keeps dnsjava's 10 s default,
-   * the same as the query's, and a silent first server fails the lookup.
+   * One resolver per server, sharing the default 10 s query timeout as {@link #applyQueryTimeout} does: each server
+   * gets an equal share of it, at most {@link ExtendedResolver#DEFAULT_RESOLVER_TIMEOUT}. Without that every server
+   * keeps dnsjava's 10 s default, the same as the query's, and a silent first server fails the lookup.
    */
   public static ExtendedResolver extendedResolverFor(Collection<String> servers) throws UnknownHostException {
     List<Resolver> resolvers = new ArrayList<>();
-    for (String server : servers) {
-      SimpleResolver resolver = new SimpleResolver(parse(server));
-      resolver.setTimeout(ExtendedResolver.DEFAULT_RESOLVER_TIMEOUT);
-      resolvers.add(resolver);
+    for (String server : servers)
+      resolvers.add(new SimpleResolver(parse(server)));
+    ExtendedResolver resolver = new ExtendedResolver(resolvers);
+    applyQueryTimeout(resolver, ExtendedResolver.DEFAULT_TIMEOUT);
+    return resolver;
+  }
+
+  /**
+   * Sets how long a lookup on {@code resolver} may take. For an {@link ExtendedResolver} that time is shared out
+   * between its servers, so a server that never answers leaves the next one a turn; each gets at least a second (a
+   * short timeout may then reach only the first servers) and at most {@link ExtendedResolver#DEFAULT_RESOLVER_TIMEOUT}.
+   * The number of tries is left alone: dnsjava's 3 per server, so a timeout longer than 15 s per server is not all used,
+   * and a server that refuses at once is not asked again and again.
+   */
+  static void applyQueryTimeout(Resolver resolver, Duration timeout) {
+    resolver.setTimeout(timeout);
+    if (resolver instanceof ExtendedResolver extendedResolver && extendedResolver.getResolvers().length > 0) {
+      Resolver[] servers = extendedResolver.getResolvers();
+      Duration share = serverShare(timeout, servers.length);
+      for (Resolver server : servers)
+        server.setTimeout(share);
     }
-    return new ExtendedResolver(resolvers);
+  }
+
+  /** An equal part of the timeout, but at least a second (or the whole timeout, if shorter) and at most 5 s. */
+  private static Duration serverShare(Duration timeout, int servers) {
+    long floor = Math.min(MIN_SERVER_SHARE.toNanos(), timeout.toNanos());
+    long equalShare = Math.min(timeout.toNanos() / servers, ExtendedResolver.DEFAULT_RESOLVER_TIMEOUT.toNanos());
+    return Duration.ofNanos(Math.max(floor, equalShare));
   }
 
   private ResolverFactory() { }

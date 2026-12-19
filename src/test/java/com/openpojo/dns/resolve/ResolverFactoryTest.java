@@ -17,14 +17,28 @@
  */
 package com.openpojo.dns.resolve;
 
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import com.openpojo.dns.testing.FakeDnsServer;
 import org.junit.jupiter.api.Test;
+import org.xbill.DNS.DClass;
 import org.xbill.DNS.ExtendedResolver;
+import org.xbill.DNS.Message;
+import org.xbill.DNS.Name;
+import org.xbill.DNS.Record;
 import org.xbill.DNS.Resolver;
+import org.xbill.DNS.SimpleResolver;
+import org.xbill.DNS.Type;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ResolverFactoryTest {
 
@@ -36,5 +50,73 @@ class ResolverFactoryTest {
     for (Resolver server : resolver.getResolvers())
       assertThat(server.getTimeout(), is(ExtendedResolver.DEFAULT_RESOLVER_TIMEOUT));
     assertThat(resolver.getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
+  }
+
+  @Test
+  void everyServerOfALongerRouteGetsATurnWithinTheDefaultQueryTimeout() throws Exception {
+    ExtendedResolver resolver = ResolverFactory.extendedResolverFor(List.of("192.0.2.1", "192.0.2.2", "192.0.2.3"));
+
+    for (Resolver server : resolver.getResolvers())
+      assertThat(server.getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT.dividedBy(3)));
+    assertThat(resolver.getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
+  }
+
+  @Test
+  void noServerGetsLessThanASecondSoASlowPrimaryIsNotCutOff() throws Exception {
+    ExtendedResolver resolver = ResolverFactory.extendedResolverFor(List.of("192.0.2.1", "192.0.2.2", "192.0.2.3"));
+
+    ResolverFactory.applyQueryTimeout(resolver, Duration.ofMillis(1000));
+
+    for (Resolver server : resolver.getResolvers())
+      assertThat(server.getTimeout(), is(Duration.ofSeconds(1)));
+  }
+
+  @Test
+  void aTimeoutShorterThanASecondGoesWholeToEachServer() throws Exception {
+    ExtendedResolver resolver = ResolverFactory.extendedResolverFor(List.of("192.0.2.1", "192.0.2.2"));
+
+    ResolverFactory.applyQueryTimeout(resolver, Duration.ofMillis(500));
+
+    for (Resolver server : resolver.getResolvers())
+      assertThat(server.getTimeout(), is(Duration.ofMillis(500)));
+  }
+
+  @Test
+  void aRouteKeepsTheNumberOfTriesItWasGiven() throws Exception {
+    ExtendedResolver resolver = ResolverFactory.extendedResolverFor(List.of("192.0.2.1"));
+    resolver.setRetries(5);
+
+    ResolverFactory.applyQueryTimeout(resolver, Duration.ofSeconds(10));
+
+    assertThat(resolver.getRetries(), is(5));
+  }
+
+  @Test
+  void aServerThatRefusesAtOnceIsAskedThreeTimesWhateverTheTimeout() throws Exception {
+    FakeDnsServer closed = FakeDnsServer.startSilent();
+    InetSocketAddress closedPort = closed.address();
+    closed.close();
+    CountingResolver server = new CountingResolver(closedPort);
+    ExtendedResolver route = new ExtendedResolver(List.of(server));
+    ResolverFactory.applyQueryTimeout(route, RoutingResolver.MAX_TIMEOUT);
+
+    assertThrows(IOException.class,
+        () -> route.send(Message.newQuery(Record.newRecord(Name.fromConstantString("host.refused.test."), Type.A, DClass.IN))));
+
+    assertThat(server.sends.get(), is(3));
+  }
+
+  private static class CountingResolver extends SimpleResolver {
+    private final AtomicInteger sends = new AtomicInteger();
+
+    CountingResolver(InetSocketAddress address) {
+      super(address);
+    }
+
+    @Override
+    public CompletionStage<Message> sendAsync(Message query, Executor executor) {
+      sends.incrementAndGet();
+      return super.sendAsync(query, executor);
+    }
   }
 }

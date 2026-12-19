@@ -41,7 +41,8 @@ public class NotSupportedMethodsValidator {
     PojoClass pojoClass = getPojoClass(clazz);
     Object instance = RandomFactory.getRandomValue(clazz);
     for (PojoMethod method : pojoClass.getPojoMethods()) {
-      if (!method.isSynthetic() && !method.isConstructor() && !implementedMethods.contains(method.getName()))
+      if (method.isPublic() && !method.isSynthetic() && !method.isConstructor()
+          && !implementedMethods.contains(method.getName()))
         try {
           method.invoke(instance, getRandomParameters(method));
           fail("Failed to throw expected exception on method [" + method.getName() + "]");

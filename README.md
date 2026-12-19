@@ -67,6 +67,22 @@ unchanged.resolution.openpojo.com=SYSTEM
 - `dnscontrol.conf.file` is looked up on the class path first, then as a file path. A file packed inside a jar is
   not read. With no config file at all, DNSControl still serves the hosts file and the TTL-respecting cache below.
 
+#### Timeouts
+A DNS query gives up after 10 s, dnsjava's default. `-Ddnscontrol.timeout.ms=3000` changes that for every route, and
+so does `Lookup.getDefaultResolver().setTimeout(...)` once DNSControl is installed; values above one hour are
+rejected. The time is shared between a route's servers so a server that never answers still leaves the next one a
+turn: each server gets an equal part per try, at least 1 s and at most 5 s, and dnsjava tries each server up to 3
+times. Two servers with a 3 s timeout get 1.5 s each; three with a 1 s timeout get 1 s each, so only the first is
+asked. A server that does not answer is given up on after 15 s whatever the timeout, so on a one-server route a
+timeout above 15 s makes no difference. A `RoutingTable` you write yourself gets the timeout only if it overrides
+`resolvers()`; if it does not, a warning says so. Its resolvers' own timeouts are replaced, and `clearTimeout()` (or
+`uninstall()`) puts them back to dnsjava's defaults, not to what they were before.
+
+`InetAddress.getByName` asks for IPv4 and IPv6 addresses one after the other, so a name on a route that does not
+answer can take twice the timeout, and longer when a search domain adds more names to try.
+
+`DnsControl.uninstall()` forgets the timeout.
+
 #### Hosts file
 `-Djdk.net.hosts.file=/path/to/hosts` gives DNSControl a hosts file that is checked before any DNS server. Unlike the
 JDK's built-in resolver, where that property replaces DNS altogether, here names not in the file still go through the
@@ -91,6 +107,7 @@ property). DNSControl logs one warning at install when neither is set; any expli
 | `dnscontrol.conf.file` | `dnscontrol.conf` | Routing config: class path resource first, then file path. |
 | `dnscontrol.enabled` | `true` | `false` turns DNSControl off completely: the JVM keeps its built-in resolver and `DnsControl.install()` does nothing. Useful when the jar arrives through a transitive dependency. |
 | `dnscontrol.autoinstall` | `true` | `false` stops the plugin from taking over JVM lookups: `InetAddress` stays with the built-in resolver for the life of the JVM. `DnsControl.install()` then routes only code that uses dnsjava's `Lookup` directly. |
+| `dnscontrol.timeout.ms` | dnsjava: 10000 | How long a DNS query waits on its route before giving up, in milliseconds (1 to 3600000), for every route; shared between the route's servers (see Timeouts). Any other value is ignored with a warning. |
 | `dnscontrol.search.domain` | unset | Search domain appended to names that are not fully qualified. |
 | `sun.net.spi.nameservice.domain` | unset | Deprecated alias of `dnscontrol.search.domain`; logs a warning when used. |
 | `sun.net.spi.nameservice.nameservers` | unset | Comma-separated default DNS servers, used in place of the machine's own when the config file has no `.` entry. |
