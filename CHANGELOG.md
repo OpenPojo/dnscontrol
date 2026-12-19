@@ -4,13 +4,19 @@
 
 ### Added
 - A resolver timeout ([#12](https://github.com/OpenPojo/dnscontrol/issues/12)). `dnscontrol.timeout.ms` sets how long a
-  lookup waits on its route before giving up, for every route; unset keeps dnsjava's 10 s.
+  lookup waits on its route before giving up, for every route; unset keeps dnsjava's 10 s. A value that is not a
+  positive whole number is ignored with a warning.
 - `RoutingTable.resolvers()` lists the resolvers a table routes to. It has a default (none), so tables written for
-  1.0.x still compile; they just don't get the timeout.
+  1.0.x still compile, but their routes keep dnsjava's timeout until they override it.
 
 ### Changed
 - `RoutingResolver.setTimeout(...)` applies the timeout to the default route and every routed one, including routing
-  tables set later, instead of throwing "Operation not supported". `getTimeout()` reports it.
+  tables set later, instead of throwing "Operation not supported". `getTimeout()` reports it. A null, zero or
+  negative timeout is rejected.
+- A route's servers share its timeout: each gets an equal part, at most 5 s, so a silent server leaves the next one
+  a turn however short the timeout. With the default 10 s, a route of three or more servers now gives each less than
+  5 s (3.3 s for three), so the last one is reached too.
+- `DnsControl.uninstall()` returns the timeout to dnsjava's default.
 - `NoOpResolver` (a suppressed route) accepts a timeout and ignores it.
 
 ## 1.0.2
