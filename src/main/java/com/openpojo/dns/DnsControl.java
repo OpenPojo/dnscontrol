@@ -125,20 +125,11 @@ public class DnsControl {
     String timeoutMs = System.getProperty(TIMEOUT_MS);
     if (timeoutMs == null)
       return;
-    Duration timeout = positiveMillis(timeoutMs);
-    if (timeout == null)
-      LOGGER.warning("Ignoring " + TIMEOUT_MS + "=[" + timeoutMs + "]: not a positive whole number of milliseconds;"
-          + " lookups keep dnsjava's default timeout");
-    else
-      routingResolver.setTimeout(timeout);
-  }
-
-  private static Duration positiveMillis(String value) {
     try {
-      long millis = Long.parseLong(value);
-      return millis > 0 ? Duration.ofMillis(millis) : null;
-    } catch (NumberFormatException e) {
-      return null;
+      routingResolver.setTimeout(Duration.ofMillis(Long.parseLong(timeoutMs)));
+    } catch (IllegalArgumentException e) {
+      LOGGER.warning("Ignoring " + TIMEOUT_MS + "=[" + timeoutMs + "]: not a whole number of milliseconds from 1 to "
+          + RoutingResolver.MAX_TIMEOUT.toMillis() + "; lookups keep dnsjava's default timeout");
     }
   }
 

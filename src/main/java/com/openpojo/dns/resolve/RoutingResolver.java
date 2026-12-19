@@ -34,6 +34,9 @@ import static com.openpojo.dns.resolve.ResolverFactory.applyQueryTimeout;
  * @author oshoukry
  */
 public class RoutingResolver extends UnimplementedResolver {
+  /** The longest timeout accepted; dnsjava works out deadlines in nanoseconds, which overflow far above this. */
+  public static final Duration MAX_TIMEOUT = Duration.ofHours(1);
+
   private final AtomicReference<RoutingTable> safeAccessRoutingTable = new AtomicReference<>();
   /** Guarded by this; set and applied together with the routing table so neither call can miss the other. */
   private Duration configuredTimeout;
@@ -57,6 +60,8 @@ public class RoutingResolver extends UnimplementedResolver {
     Objects.requireNonNull(timeout, "timeout");
     if (timeout.isNegative() || timeout.isZero())
       throw new IllegalArgumentException("timeout must be positive, was " + timeout);
+    if (timeout.compareTo(MAX_TIMEOUT) > 0)
+      throw new IllegalArgumentException("timeout must be at most " + MAX_TIMEOUT + ", was " + timeout);
     configuredTimeout = timeout;
     applyQueryTimeout(defaultSystemResolver, timeout);
     applyTimeout(safeAccessRoutingTable.get(), timeout);

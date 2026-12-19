@@ -289,6 +289,28 @@ class RoutingResolverTest {
   }
 
   @Test
+  void shouldRejectATimeoutLongerThanAnHourAndKeepTheCurrentOne() {
+    ExtendedResolver defaultResolver = new ExtendedResolver(List.of());
+    RoutingResolver routingResolver = new RoutingResolver(defaultResolver);
+
+    IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+        () -> routingResolver.setTimeout(RoutingResolver.MAX_TIMEOUT.plusMillis(1)));
+
+    assertThat(thrown.getMessage(), containsString("at most"));
+    assertThat(defaultResolver.getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
+  }
+
+  @Test
+  void shouldAcceptATimeoutOfExactlyAnHour() {
+    ExtendedResolver defaultResolver = new ExtendedResolver(List.of());
+    RoutingResolver routingResolver = new RoutingResolver(defaultResolver);
+
+    routingResolver.setTimeout(Duration.ofHours(1));
+
+    assertThat(defaultResolver.getTimeout(), is(Duration.ofHours(1)));
+  }
+
+  @Test
   void shouldThrowUnImplementedOnAllMethods() {
     NotSupportedMethodsValidator.validateMethodsNotImplemented(RoutingResolver.class, implementedMethods);
   }

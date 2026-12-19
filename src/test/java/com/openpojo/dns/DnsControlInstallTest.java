@@ -132,8 +132,8 @@ class DnsControlInstallTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = { "abc", "0", "-5", "1.5" })
-  void shouldWarnAndKeepDnsjavasTimeoutWhenTheConfiguredTimeoutIsNotAPositiveWholeNumber(String timeoutMs) {
+  @ValueSource(strings = { "abc", "0", "-5", "1.5", "3600001", "99999999999999999" })
+  void shouldWarnAndKeepDnsjavasTimeoutWhenTheConfiguredTimeoutIsNotAWholeNumberOfMillisecondsUpToAnHour(String timeoutMs) {
     System.setProperty(DnsControl.TIMEOUT_MS, timeoutMs);
 
     List<LogRecord> records = capturingLogsOf(DnsControl.class, DnsControl::install);
