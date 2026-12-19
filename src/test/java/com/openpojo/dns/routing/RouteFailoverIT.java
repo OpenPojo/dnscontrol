@@ -39,6 +39,7 @@ import org.xbill.DNS.Type;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThan;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -96,6 +97,8 @@ class RouteFailoverIT {
     assertThrows(IOException.class, () -> resolver.send(Message.newQuery(Record.newRecord(HOST, Type.A, DClass.IN))));
     Duration waited = Duration.ofNanos(System.nanoTime() - start);
 
+    assertThat(silentServer.queries(), contains(Record.newRecord(HOST, Type.A, DClass.IN)));
+    assertThat(waited, greaterThanOrEqualTo(Duration.ofMillis(900)));
     assertThat(waited, lessThan(Duration.ofSeconds(3)));
   }
 

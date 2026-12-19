@@ -33,7 +33,8 @@ public interface RoutingTable {
 
   /**
    * Every resolver this table routes to, so settings such as the timeout can reach all of them. Defaults to none for
-   * tables written before 1.1.0.
+   * tables written before 1.1.0: implementations should override it, or their routes keep dnsjava's timeout whatever
+   * {@code dnscontrol.timeout.ms} or {@code setTimeout} says.
    */
   default Collection<Resolver> resolvers() {
     return Collections.emptyList();
