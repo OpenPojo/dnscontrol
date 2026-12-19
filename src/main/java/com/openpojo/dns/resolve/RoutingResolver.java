@@ -35,15 +35,16 @@ import static com.openpojo.dns.resolve.ResolverFactory.applyQueryTimeout;
  */
 public class RoutingResolver extends UnimplementedResolver {
   private final AtomicReference<RoutingTable> safeAccessRoutingTable = new AtomicReference<>();
-  private final AtomicReference<Duration> timeout = new AtomicReference<>();
+  /** Guarded by this; set and applied together with the routing table so neither call can miss the other. */
+  private Duration configuredTimeout;
   private final Resolver defaultSystemResolver;
 
   public RoutingResolver(Resolver defaultSystemResolver) {
     this.defaultSystemResolver = defaultSystemResolver;
   }
 
-  public void setRoutingTable(RoutingTable routingTable) {
-    applyTimeout(routingTable, timeout.get());
+  public synchronized void setRoutingTable(RoutingTable routingTable) {
+    applyTimeout(routingTable, configuredTimeout);
     safeAccessRoutingTable.set(routingTable);
   }
 
@@ -52,11 +53,11 @@ public class RoutingResolver extends UnimplementedResolver {
   }
 
   @Override
-  public void setTimeout(Duration timeout) {
+  public synchronized void setTimeout(Duration timeout) {
     Objects.requireNonNull(timeout, "timeout");
     if (timeout.isNegative() || timeout.isZero())
       throw new IllegalArgumentException("timeout must be positive, was " + timeout);
-    this.timeout.set(timeout);
+    configuredTimeout = timeout;
     applyQueryTimeout(defaultSystemResolver, timeout);
     applyTimeout(safeAccessRoutingTable.get(), timeout);
   }
