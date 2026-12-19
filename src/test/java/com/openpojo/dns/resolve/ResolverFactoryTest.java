@@ -17,29 +17,28 @@
  */
 package com.openpojo.dns.resolve;
 
-import java.time.Duration;
-import org.xbill.DNS.Type;
-import org.xbill.DNS.SimpleResolver;
-import org.xbill.DNS.Record;
-import org.xbill.DNS.Name;
-import org.xbill.DNS.Message;
-import org.xbill.DNS.DClass;
-import com.openpojo.dns.testing.FakeDnsServer;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.Executor;
-import java.util.concurrent.CompletionStage;
-import java.net.InetSocketAddress;
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import com.openpojo.dns.testing.FakeDnsServer;
 import org.junit.jupiter.api.Test;
+import org.xbill.DNS.DClass;
 import org.xbill.DNS.ExtendedResolver;
+import org.xbill.DNS.Message;
+import org.xbill.DNS.Name;
+import org.xbill.DNS.Record;
 import org.xbill.DNS.Resolver;
+import org.xbill.DNS.SimpleResolver;
+import org.xbill.DNS.Type;
 
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ResolverFactoryTest {
 
@@ -93,7 +92,7 @@ class ResolverFactoryTest {
   }
 
   @Test
-  void aServerThatRefusesAtOnceIsAskedNoMoreThanThreeTimesWhateverTheTimeout() throws Exception {
+  void aServerThatRefusesAtOnceIsAskedThreeTimesWhateverTheTimeout() throws Exception {
     FakeDnsServer closed = FakeDnsServer.startSilent();
     InetSocketAddress closedPort = closed.address();
     closed.close();
@@ -104,7 +103,7 @@ class ResolverFactoryTest {
     assertThrows(IOException.class,
         () -> route.send(Message.newQuery(Record.newRecord(Name.fromConstantString("host.refused.test."), Type.A, DClass.IN))));
 
-    assertThat(server.sends.get(), lessThanOrEqualTo(3));
+    assertThat(server.sends.get(), is(3));
   }
 
   private static class CountingResolver extends SimpleResolver {

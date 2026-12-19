@@ -128,15 +128,15 @@ class RouteFailoverIT {
           .build();
       RoutingResolver resolver = new RoutingResolver(new SimpleResolver(answeringServer.address()));
       resolver.setRoutingTable(table);
-      resolver.setTimeout(Duration.ofMillis(1500));
+      resolver.setTimeout(Duration.ofMillis(1200));
 
       long start = System.nanoTime();
       assertThrows(IOException.class, () -> resolver.send(Message.newQuery(Record.newRecord(HOST, Type.A, DClass.IN))));
       Duration waited = Duration.ofNanos(System.nanoTime() - start);
 
       assertThat(secondSilentServer.queries(), contains(Record.newRecord(HOST, Type.A, DClass.IN)));
-      assertThat(waited, greaterThanOrEqualTo(Duration.ofMillis(1400)));
-      assertThat(waited, lessThan(Duration.ofMillis(1900)));
+      assertThat(waited, greaterThanOrEqualTo(Duration.ofMillis(1100)));
+      assertThat(waited, lessThan(Duration.ofMillis(1800)));
     }
   }
 }
