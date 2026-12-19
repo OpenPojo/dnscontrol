@@ -24,6 +24,8 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 
 import com.openpojo.dns.DnsControl;
 import com.openpojo.dns.cache.CacheControl;
@@ -51,10 +53,12 @@ import org.xbill.DNS.Type;
 import static com.openpojo.dns.cache.utils.VerificationHelper.verifyCacheIsEmpty;
 import static com.openpojo.dns.routing.RoutingTable.DOT;
 import static com.openpojo.dns.routing.utils.DomainUtils.toDnsDomain;
+import static com.openpojo.dns.testing.CapturedLogs.capturingLogsOf;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
@@ -360,6 +364,32 @@ class RoutingResolverTest {
     routingResolver.clearTimeout();
 
     assertThat(tunedDefault.getTimeout(), is(Duration.ofSeconds(3)));
+  }
+
+  @Test
+  void shouldGiveTheTimeoutToTheOtherRoutesAndWarnWhenARouteCannotTakeIt() {
+    ExtendedResolver routeResolver = new ExtendedResolver(List.of());
+    RoutingResolver routingResolver = new RoutingResolver(new ExtendedResolver(List.of()));
+    routingResolver.setRoutingTable(
+        new OptimizedRoutingTable(Map.of(ROUTED_DOMAIN, new UnimplementedResolver(), "b.test.", routeResolver)));
+
+    List<LogRecord> logs = capturingLogsOf(RoutingResolver.class, () -> routingResolver.setTimeout(Duration.ofMillis(1500)));
+
+    assertThat(routeResolver.getTimeout(), is(Duration.ofMillis(1500)));
+    assertThat(logs, hasSize(1));
+    assertThat(logs.get(0).getLevel(), is(Level.WARNING));
+    assertThat(logs.get(0).getMessage(), containsString(UnimplementedResolver.class.getName()));
+  }
+
+  @Test
+  void shouldStillSetARoutingTableWithARouteThatCannotTakeTheTimeout() {
+    RoutingResolver routingResolver = new RoutingResolver(new ExtendedResolver(List.of()));
+    routingResolver.setTimeout(Duration.ofMillis(1500));
+    RoutingTable table = new OptimizedRoutingTable(Map.of(ROUTED_DOMAIN, new UnimplementedResolver()));
+
+    routingResolver.setRoutingTable(table);
+
+    assertThat(routingResolver.getRoutingTable(), sameInstance(table));
   }
 
   @Test

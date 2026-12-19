@@ -22,7 +22,9 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Logger;
 
+import com.openpojo.dns.exception.RoutingException;
 import com.openpojo.dns.routing.RoutingTable;
 import org.xbill.DNS.ExtendedResolver;
 import org.xbill.DNS.Message;
@@ -35,6 +37,7 @@ import static com.openpojo.dns.resolve.ResolverFactory.applyQueryTimeout;
  * @author oshoukry
  */
 public class RoutingResolver extends UnimplementedResolver {
+  private static final Logger LOGGER = Logger.getLogger(RoutingResolver.class.getName());
   /** The longest timeout accepted; dnsjava works out deadlines in nanoseconds, which overflow far above this. */
   public static final Duration MAX_TIMEOUT = Duration.ofHours(1);
 
@@ -86,9 +89,18 @@ public class RoutingResolver extends UnimplementedResolver {
     return defaultSystemResolver.getTimeout();
   }
 
+  /** Each route on its own: one that cannot take a timeout keeps its own and is logged, and the rest still get it. */
   private static void applyTimeout(RoutingTable routingTable, Duration timeout) {
-    if (routingTable != null && timeout != null)
-      routingTable.resolvers().forEach(resolver -> applyQueryTimeout(resolver, timeout));
+    if (routingTable == null || timeout == null)
+      return;
+    for (Resolver resolver : routingTable.resolvers()) {
+      try {
+        applyQueryTimeout(resolver, timeout);
+      } catch (RoutingException e) {
+        LOGGER.warning("Route resolver [" + resolver.getClass().getName() + "] does not take a timeout ("
+            + e.getMessage() + "); it keeps its own");
+      }
+    }
   }
 
   @Override
