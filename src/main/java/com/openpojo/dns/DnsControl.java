@@ -107,7 +107,11 @@ public class DnsControl {
       hostsFileWatcher = installHostsFile();
       JdkAddressCache.forThisJvm().warnIfAtDefault();
     } catch (RuntimeException e) {
-      restoreDnsjava();
+      try {
+        restoreDnsjava();
+      } catch (RuntimeException alsoFailed) {
+        e.addSuppressed(alsoFailed);
+      }
       throw e;
     }
     installed = true;
@@ -120,7 +124,11 @@ public class DnsControl {
     installed = false;
   }
 
-  /** Puts dnsjava back as install() found it; run by uninstall() and by an install() that fails part way. */
+  /**
+   * Undoes what install() changed in dnsjava: closes the hosts file watcher, puts back dnsjava's resolver and hosts file
+   * parser, and forgets the timeout. The search domain and the routing table are left as they are. Run by uninstall()
+   * and by an install() that fails part way.
+   */
   private void restoreDnsjava() {
     if (hostsFileWatcher != null) {
       hostsFileWatcher.close();
@@ -155,7 +163,6 @@ public class DnsControl {
       return Optional.empty();
     }
   }
-
 
   /** The JDK's own property for an alternate hosts file; honoured here because dnsjava only knows the system one. */
   public static final String JDK_NET_HOSTS_FILE = "jdk.net.hosts.file";

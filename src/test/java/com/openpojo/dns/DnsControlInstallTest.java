@@ -27,6 +27,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 
@@ -163,6 +164,35 @@ class DnsControlInstallTest {
     System.clearProperty(DnsControl.TIMEOUT_MS);
     DnsControl.install();
     assertThat(Lookup.getDefaultResolver().getTimeout(), is(ExtendedResolver.DEFAULT_TIMEOUT));
+  }
+
+  @Test
+  void shouldKeepTheOriginalFailureWhenPuttingDnsjavaBackAlsoFails() throws Exception {
+    Files.writeString(Path.of(System.getProperty(DnsConfigReader.CONFIG_FILE_ENV_VARIABLE)), "");
+    AtomicInteger listings = new AtomicInteger();
+    RoutingTable breaksAfterItsFirstListing = new RoutingTable() {
+      @Override
+      public Resolver getResolverFor(String name) {
+        return null;
+      }
+
+      @Override
+      public Collection<Resolver> resolvers() {
+        if (listings.getAndIncrement() > 0)
+          throw new IllegalStateException("broken on the way back");
+        return List.of();
+      }
+    };
+    DnsControl.getInstance().setRoutingTable(breaksAfterItsFirstListing);
+    DnsControl.getInstance().unRegisterRoutingResolver();
+    hostsFileWith("10.0.0.5 server50.a.test");
+    makeTheHostsFileStepFail();
+    System.setProperty(DnsControl.TIMEOUT_MS, "1500");
+
+    NumberFormatException thrown = assertThrows(NumberFormatException.class, DnsControl::install);
+
+    assertThat(thrown.getSuppressed().length, is(1));
+    assertThat(thrown.getSuppressed()[0], instanceOf(IllegalStateException.class));
   }
 
   /**
