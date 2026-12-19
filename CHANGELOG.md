@@ -4,19 +4,21 @@
 
 ### Added
 - A resolver timeout ([#12](https://github.com/OpenPojo/dnscontrol/issues/12)). `dnscontrol.timeout.ms` sets how long a
-  lookup waits on its route before giving up, for every route; unset keeps dnsjava's 10 s. A value that is not a
-  positive whole number is ignored with a warning.
+  DNS query waits on its route before giving up, for every route; unset keeps dnsjava's 10 s. A value that is not a
+  whole number of milliseconds from 1 to 3600000 is ignored with a warning.
+- `RoutingResolver.clearTimeout()` forgets a timeout set with `setTimeout`.
 - `RoutingTable.resolvers()` lists the resolvers a table routes to. It has a default (none), so tables written for
   1.0.x still compile, but their routes keep dnsjava's timeout until they override it.
 
 ### Changed
 - `RoutingResolver.setTimeout(...)` applies the timeout to the default route and every routed one, including routing
-  tables set later, instead of throwing "Operation not supported". `getTimeout()` reports it. A null, zero or
-  negative timeout is rejected.
-- A route's servers share its timeout: each gets an equal part, at most 5 s, so a silent server leaves the next one
-  a turn however short the timeout. With the default 10 s, a route of three or more servers now gives each less than
+  tables set later, instead of throwing "Operation not supported". `getTimeout()` reports it. A null timeout, or one
+  that is not positive or is longer than an hour, is rejected.
+- A route's servers share its timeout: each gets an equal part per try, at least 1 s and at most 5 s, and dnsjava's 3
+  tries per server are raised when needed to use the whole timeout. A silent server therefore leaves the next one a
+  turn however short the timeout. With the default 10 s, a route of three or more servers now gives each less than
   5 s (3.3 s for three), so the last one is reached too.
-- `DnsControl.uninstall()` returns the timeout to dnsjava's default.
+- `DnsControl.uninstall()` forgets the timeout.
 - `NoOpResolver` (a suppressed route) accepts a timeout and ignores it.
 
 ## 1.0.2
