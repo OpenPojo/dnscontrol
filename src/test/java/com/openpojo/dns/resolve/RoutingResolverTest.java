@@ -352,6 +352,17 @@ class RoutingResolverTest {
   }
 
   @Test
+  void shouldLeaveTheDefaultRouteAloneWhenNoTimeoutWasSet() {
+    ExtendedResolver tunedDefault = new ExtendedResolver(List.of());
+    tunedDefault.setTimeout(Duration.ofSeconds(3));
+    RoutingResolver routingResolver = new RoutingResolver(tunedDefault);
+
+    routingResolver.clearTimeout();
+
+    assertThat(tunedDefault.getTimeout(), is(Duration.ofSeconds(3)));
+  }
+
+  @Test
   void shouldThrowUnImplementedOnAllMethods() {
     NotSupportedMethodsValidator.validateMethodsNotImplemented(RoutingResolver.class, implementedMethods);
   }

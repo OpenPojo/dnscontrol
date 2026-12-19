@@ -70,13 +70,15 @@ public class RoutingResolver extends UnimplementedResolver {
 
   /**
    * Forgets a timeout set through {@link #setTimeout(Duration)}. The default route, and the routes that got that
-   * timeout, go back to dnsjava's 10 s; a routing table set afterwards keeps whatever timeouts it was built with.
+   * timeout, go back to dnsjava's 10 s; a routing table set afterwards keeps whatever timeouts it was built with. If no
+   * timeout was set, nothing changes.
    */
   public synchronized void clearTimeout() {
-    if (configuredTimeout != null)
-      applyTimeout(safeAccessRoutingTable.get(), ExtendedResolver.DEFAULT_TIMEOUT);
+    if (configuredTimeout == null)
+      return;
     configuredTimeout = null;
     applyQueryTimeout(defaultSystemResolver, ExtendedResolver.DEFAULT_TIMEOUT);
+    applyTimeout(safeAccessRoutingTable.get(), ExtendedResolver.DEFAULT_TIMEOUT);
   }
 
   @Override
