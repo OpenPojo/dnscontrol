@@ -119,4 +119,24 @@ class RouteFailoverIT {
     assertThat(silentServer.queries(), contains(Record.newRecord(HOST, Type.A, DClass.IN)));
     assertThat(waited, lessThan(Duration.ofSeconds(2)));
   }
+
+  @Test
+  void theTimeoutEndsTheLookupEvenPartWayThroughAServersTry() throws Exception {
+    try (FakeDnsServer secondSilentServer = FakeDnsServer.startSilent()) {
+      RoutingTable table = RoutingTableBuilder.create()
+          .with(".failover.test", List.of(silentServer.hostAndPort(), secondSilentServer.hostAndPort()))
+          .build();
+      RoutingResolver resolver = new RoutingResolver(new SimpleResolver(answeringServer.address()));
+      resolver.setRoutingTable(table);
+      resolver.setTimeout(Duration.ofMillis(1500));
+
+      long start = System.nanoTime();
+      assertThrows(IOException.class, () -> resolver.send(Message.newQuery(Record.newRecord(HOST, Type.A, DClass.IN))));
+      Duration waited = Duration.ofNanos(System.nanoTime() - start);
+
+      assertThat(secondSilentServer.queries(), contains(Record.newRecord(HOST, Type.A, DClass.IN)));
+      assertThat(waited, greaterThanOrEqualTo(Duration.ofMillis(1400)));
+      assertThat(waited, lessThan(Duration.ofMillis(1900)));
+    }
+  }
 }
