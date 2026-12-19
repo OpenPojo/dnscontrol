@@ -55,7 +55,7 @@ public final class ResolverFactory {
    * between its servers, so a server that never answers leaves the next one a turn, but no server waits longer than
    * {@link ExtendedResolver#DEFAULT_RESOLVER_TIMEOUT}.
    */
-  public static void applyQueryTimeout(Resolver resolver, Duration timeout) {
+  static void applyQueryTimeout(Resolver resolver, Duration timeout) {
     resolver.setTimeout(timeout);
     if (resolver instanceof ExtendedResolver extendedResolver) {
       Resolver[] servers = extendedResolver.getResolvers();
