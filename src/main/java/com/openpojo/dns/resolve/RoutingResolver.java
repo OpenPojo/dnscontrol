@@ -97,8 +97,8 @@ public class RoutingResolver extends UnimplementedResolver {
     if (routingTable == null || timeout == null)
       return;
     if (listsNoResolvers(routingTable))
-      LOGGER.warning("Routing table [" + routingTable.getClass().getName() + "] lists no resolvers; its routes keep their "
-          + "own timeouts instead of " + timeout + " (override RoutingTable.resolvers() to change that)");
+      LOGGER.warning("Routing table [" + routingTable.getClass().getName() + "] lists no resolvers; its routes keep "
+          + "their own timeouts instead of " + timeout + " (override RoutingTable.resolvers() to change that)");
     for (Resolver resolver : routingTable.resolvers()) {
       try {
         applyQueryTimeout(resolver, timeout);
