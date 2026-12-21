@@ -7,10 +7,13 @@ name: Release
 # Run it by hand (workflow_dispatch) with "publish" unchecked for a dry run: the signed bundle is kept as a workflow
 # artifact and nothing is uploaded.
 #
-# Repository secrets:
+# The job runs in the "release" environment, so every run, dry runs included, waits for a reviewer's approval and starts
+# only from master or a v* tag. The environment holds the secrets:
 #   CENTRAL_USERNAME, CENTRAL_PASSWORD  a user token from https://central.sonatype.com/account
 #   GPG_PRIVATE_KEY                     armored secret key (gpg --armor --export-secret-keys <key id>)
 #   GPG_PASSPHRASE                      its passphrase
+#
+# The jars get a build provenance attestation; check one with: gh attestation verify <jar> -R OpenPojo/dnscontrol
 
 on:
   push:
@@ -35,8 +38,12 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: write  # gh release create
+      # Both for the attestation: the token gets its signing certificate, the attestation is stored on GitHub.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -89,6 +96,11 @@ jobs:
           name: central-bundle-${{ steps.version.outputs.version }}
           path: target/central-publishing/central-bundle.zip
           if-no-files-found: error
+
+      - name: Attest the jars
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: target/*.jar
 
       - name: Create the GitHub release
         if: github.event_name == 'push'
